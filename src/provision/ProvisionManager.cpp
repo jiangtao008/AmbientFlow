@@ -1,0 +1,377 @@
+/**
+ * @file ProvisionManager.cpp
+ * @brief 配置模式实现
+ * @author Ambient Flow
+ * @date 2026-11-30
+ */
+#include "provision/ProvisionManager.h"
+#include <ArduinoJson.h>
+#include <DNSServer.h>
+#include <WebServer.h>
+#include <WiFi.h>
+#include <esp_random.h>
+#include "AppState.h"
+#include "assets/web/index_html_gz.h"
+#include "config/ConfigManager.h"
+#include "net/NetworkManager.h"
+#include "system/SystemManager.h"
+
+namespace af {
+
+namespace {
+WebServer g_server(80);
+DNSServer g_dns;
+AppConfig g_pendingCfg;
+const IPAddress kApIp(192, 168, 4, 1);
+const IPAddress kApMask(255, 255, 255, 0);
+
+constexpr uint32_t kSaveShowMs = 400;        // "正在保存" 至少显示的时间
+constexpr uint32_t kConnectTimeoutMs = 20000;
+constexpr uint32_t kScanCacheMs = 15000;
+
+volatile int g_discReason = 0;
+volatile int g_discCount = 0;
+
+bool isAuthReason(int r) {
+    return r == WIFI_REASON_AUTH_FAIL || r == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT || r == WIFI_REASON_HANDSHAKE_TIMEOUT ||
+           r == WIFI_REASON_AUTH_EXPIRE || r == WIFI_REASON_802_1X_AUTH_FAILED || r == WIFI_REASON_MIC_FAILURE;
+}
+}  // namespace
+
+ProvisionManager &ProvisionManager::instance() {
+    static ProvisionManager s;
+    return s;
+}
+
+void ProvisionManager::begin() {
+    WiFi.onEvent(
+        [](arduino_event_id_t, arduino_event_info_t info) {
+            g_discReason = info.wifi_sta_disconnected.reason;
+            g_discCount = g_discCount + 1;
+        },
+        ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+}
+
+void ProvisionManager::requestEnter(bool firstSetup) {
+    m_reqFirst = firstSetup;
+    m_reqEnter = true;
+}
+
+void ProvisionManager::requestExit() { m_reqExit = true; }
+
+void ProvisionManager::setState(ProvState s, ProvFailReason r) {
+    m_state = s;
+    m_reason = r;
+    m_stateAt = millis();
+    AppState::updateSystem([&](SystemSnapshot &sys) {
+        sys.provState = s;
+        sys.provReason = r;
+    });
+    AppState::postUi(UiEventType::ProvisionStatus);
+}
+
+void ProvisionManager::doEnter() {
+    if (m_active) return;
+    m_firstSetup = m_reqFirst;
+    NetworkManager::instance().setPaused(true);
+
+    // 热点名：AmbientFlow-XXXX（MAC 后 4 位）；密码：每次随机 8 位数字
+    uint8_t mac[6];
+    WiFi.macAddress(mac);
+    char ssid[33], pass[9];
+    snprintf(ssid, sizeof(ssid), "AmbientFlow-%02X%02X", mac[4], mac[5]);
+    for (int i = 0; i < 8; ++i) pass[i] = static_cast<char>('0' + esp_random() % 10);
+    pass[8] = '\0';
+
+    WiFi.mode(WIFI_AP_STA);
+    WiFi.softAPConfig(kApIp, kApIp, kApMask);
+    WiFi.softAP(ssid, pass, 6, 0, 4);
+    g_dns.setErrorReplyCode(DNSReplyCode::NoError);
+    g_dns.start(53, "*", kApIp);
+    if (!m_routesReady) {
+        setupRoutes();
+        m_routesReady = true;
+    }
+    g_server.begin();
+
+    m_active = true;
+    m_pendingApply = false;
+    m_rebootAt = 0;
+    m_scanJson = "";
+    m_scanAt = 0;
+    m_scanning = false;
+    touch();
+    AppState::updateSystem([&](SystemSnapshot &sys) {
+        sys.provisioning = true;
+        sys.firstSetup = m_firstSetup;
+        strlcpy(sys.apSsid, ssid, sizeof(sys.apSsid));
+        strlcpy(sys.apPass, pass, sizeof(sys.apPass));
+    });
+    setState(ProvState::Waiting);
+    AppState::postUi(UiEventType::ProvisionEnter);
+    log_i("[prov] enter, ap %s", ssid);
+}
+
+void ProvisionManager::doExit() {
+    if (!m_active) return;
+    g_server.stop();
+    g_dns.stop();
+    WiFi.scanDelete();
+    WiFi.softAPdisconnect(true);
+    WiFi.mode(WIFI_STA);
+    m_active = false;
+    m_firstSetup = false;
+    m_scanJson = "";
+    NetworkManager::instance().setPaused(false);
+    AppState::updateSystem([](SystemSnapshot &sys) {
+        sys.provisioning = false;
+        sys.firstSetup = false;
+        sys.apPass[0] = '\0';
+    });
+    AppState::postUi(UiEventType::ProvisionExit);
+    log_i("[prov] exit");
+}
+
+void ProvisionManager::loopActive() {
+    g_dns.processNextRequest();
+    g_server.handleClient();
+    const uint32_t now = millis();
+
+    // 手机连接状态
+    const int stations = WiFi.softAPgetStationNum();
+    if (stations > 0 && m_state == ProvState::Waiting) touch();   // 手机刚连上算一次操作
+    if (m_state == ProvState::Waiting && stations > 0) setState(ProvState::PhoneConnected);
+    else if (m_state == ProvState::PhoneConnected && stations == 0) setState(ProvState::Waiting);
+
+    // 提交后：保存 -> 连接
+    if (m_state == ProvState::Saving && m_pendingApply && now - m_stateAt >= kSaveShowMs) {
+        m_pendingApply = false;
+        ConfigManager::instance().apply(g_pendingCfg);
+        strlcpy(m_connSsid, g_pendingCfg.ssid, sizeof(m_connSsid));
+        m_connIp[0] = '\0';
+        m_authFails = 0;
+        g_discCount = 0;
+        g_discReason = 0;
+        m_discSeen = 0;
+        WiFi.disconnect(false, false);
+        WiFi.begin(g_pendingCfg.ssid, g_pendingCfg.password[0] ? g_pendingCfg.password : nullptr);
+        setState(ProvState::Connecting);
+    } else if (m_state == ProvState::Connecting) {
+        touch();
+        if (WiFi.status() == WL_CONNECTED) {
+            strlcpy(m_connIp, WiFi.localIP().toString().c_str(), sizeof(m_connIp));
+            setState(ProvState::Success);
+        } else {
+            if (g_discCount != m_discSeen) {
+                m_discSeen = g_discCount;
+                if (isAuthReason(g_discReason)) ++m_authFails;
+            }
+            ProvFailReason reason = ProvFailReason::None;
+            if (m_authFails >= 2) reason = ProvFailReason::Auth;
+            else if (now - m_stateAt >= kConnectTimeoutMs) {
+                reason = isAuthReason(g_discReason)               ? ProvFailReason::Auth
+                         : g_discReason == WIFI_REASON_NO_AP_FOUND ? ProvFailReason::NotFound
+                                                                   : ProvFailReason::Timeout;
+            }
+            if (reason != ProvFailReason::None) {
+                WiFi.disconnect(false, false);
+                setState(ProvState::Failed, reason);
+                log_w("[prov] connect failed, reason %d", g_discReason);
+            }
+        }
+    } else if (m_state == ProvState::Success && now - m_stateAt >= kProvisionDoneHoldMs) {
+        doExit();   // 保持热点 3 秒让页面拿到结果后切回正常页面
+        return;
+    }
+
+    // 非首次配置：10 分钟无操作自动退出
+    if (!m_firstSetup && now - m_lastActivity > kProvisionIdleMs) {
+        log_i("[prov] idle timeout");
+        doExit();
+        return;
+    }
+    if (m_rebootAt && static_cast<int32_t>(now - m_rebootAt) >= 0) ESP.restart();
+}
+
+void ProvisionManager::task(void *) {
+    auto &self = instance();
+    for (;;) {
+        if (self.m_reqEnter) {
+            self.m_reqEnter = false;
+            self.doEnter();
+        }
+        if (self.m_reqExit) {
+            self.m_reqExit = false;
+            self.doExit();   // 不保存未提交的修改
+        }
+        if (self.m_active) {
+            self.loopActive();
+            vTaskDelay(pdMS_TO_TICKS(2));
+        } else {
+            vTaskDelay(pdMS_TO_TICKS(50));
+        }
+    }
+}
+
+// ---------------- HTTP ----------------
+
+void ProvisionManager::setupRoutes() {
+    g_server.on("/", HTTP_GET, [this] { handleRoot(); });
+    g_server.on("/index.html", HTTP_GET, [this] { handleRoot(); });
+    g_server.on("/api/config", HTTP_GET, [this] { handleGetConfig(); });
+    g_server.on("/api/config", HTTP_POST, [this] { handlePostConfig(); });
+    g_server.on("/api/status", HTTP_GET, [this] { handleStatus(); });
+    g_server.on("/api/scan", HTTP_GET, [this] { handleScan(); });
+    g_server.on("/api/info", HTTP_GET, [this] { handleInfo(); });
+    g_server.on("/api/reboot", HTTP_POST, [this] { handleReboot(); });
+    g_server.on("/api/factory-reset", HTTP_POST, [this] { handleFactoryReset(); });
+    g_server.onNotFound([this] { handleNotFound(); });
+}
+
+void ProvisionManager::sendJson(int code, const String &body) {
+    g_server.sendHeader("Cache-Control", "no-store");
+    g_server.send(code, "application/json; charset=utf-8", body);
+}
+
+void ProvisionManager::handleRoot() {
+    touch();
+    g_server.sendHeader("Content-Encoding", "gzip");
+    g_server.sendHeader("Cache-Control", "no-store");
+    g_server.send_P(200, "text/html; charset=utf-8", reinterpret_cast<const char *>(kIndexHtmlGz), kIndexHtmlGzLen);
+}
+
+void ProvisionManager::handleNotFound() {
+    // Captive Portal：所有探测地址（/generate_204、/hotspot-detect.html 等）与外部域名都跳转到配置页
+    touch();
+    g_server.sendHeader("Location", "http://192.168.4.1/", true);
+    g_server.send(302, "text/plain", "");
+}
+
+void ProvisionManager::handleGetConfig() {
+    touch();
+    JsonDocument doc;
+    ConfigManager::instance().toJson(ConfigManager::instance().get(), doc);
+    String out;
+    serializeJson(doc, out);
+    sendJson(200, out);
+}
+
+void ProvisionManager::handlePostConfig() {
+    touch();
+    JsonDocument in;
+    if (deserializeJson(in, g_server.arg("plain")) != DeserializationError::Ok) {
+        sendJson(400, "{\"ok\":false,\"errors\":{}}");
+        return;
+    }
+    JsonDocument res;
+    JsonObject errors = res["errors"].to<JsonObject>();
+    AppConfig out;
+    if (!ConfigManager::instance().fromJson(in.as<JsonVariantConst>(), ConfigManager::instance().get(), out, errors)) {
+        res["ok"] = false;
+        String body;
+        serializeJson(res, body);
+        sendJson(400, body);
+        return;
+    }
+    g_pendingCfg = out;
+    m_pendingApply = true;
+    setState(ProvState::Saving);
+    sendJson(200, "{\"ok\":true}");
+}
+
+void ProvisionManager::handleStatus() {
+    touch();
+    JsonDocument doc;
+    switch (m_state) {
+        case ProvState::Saving: doc["state"] = "saving"; break;
+        case ProvState::Connecting:
+            doc["state"] = "connecting";
+            doc["ssid"] = m_connSsid;
+            break;
+        case ProvState::Success:
+            doc["state"] = "connected";
+            doc["ssid"] = m_connSsid;
+            doc["ip"] = m_connIp;
+            break;
+        case ProvState::Failed:
+            doc["state"] = "failed";
+            doc["reason"] = m_reason == ProvFailReason::Auth ? "auth" : m_reason == ProvFailReason::NotFound ? "not_found" : "timeout";
+            break;
+        default: doc["state"] = "idle"; break;
+    }
+    String out;
+    serializeJson(doc, out);
+    sendJson(200, out);
+}
+
+void ProvisionManager::handleScan() {
+    touch();
+    const uint32_t now = millis();
+    if (!m_scanJson.isEmpty() && now - m_scanAt < kScanCacheMs) {
+        sendJson(200, m_scanJson);
+        return;
+    }
+    const int16_t n = WiFi.scanComplete();
+    if (n == WIFI_SCAN_RUNNING) {
+        sendJson(200, "{\"scanning\":true}");
+        return;
+    }
+    if (n >= 0 && m_scanning) {
+        JsonDocument doc;
+        JsonArray arr = doc["networks"].to<JsonArray>();
+        for (int i = 0; i < n; ++i) {
+            const String ssid = WiFi.SSID(i);
+            if (ssid.isEmpty()) continue;   // 隐藏网络不返回
+            JsonObject o = arr.add<JsonObject>();
+            o["ssid"] = ssid;
+            o["rssi"] = WiFi.RSSI(i);
+            o["secure"] = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;
+        }
+        WiFi.scanDelete();
+        m_scanning = false;
+        m_scanJson = "";
+        serializeJson(doc, m_scanJson);
+        m_scanAt = now;
+        sendJson(200, m_scanJson);
+        return;
+    }
+    // 未开始或上次失败：发起异步扫描
+    WiFi.scanDelete();
+    WiFi.scanNetworks(true, false);
+    m_scanning = true;
+    sendJson(200, "{\"scanning\":true}");
+}
+
+void ProvisionManager::handleInfo() {
+    touch();
+    const DeviceInfo info = SystemManager::deviceInfo();
+    JsonDocument doc;
+    doc["name"] = info.name;
+    doc["firmware"] = AF_FIRMWARE_VERSION;
+    doc["build"] = SystemManager::buildTime();
+    doc["mac"] = info.mac;
+    doc["ip"] = info.ip;
+    doc["ssid"] = info.ssid;
+    doc["rssi"] = info.rssi;
+    doc["uptime"] = info.uptimeSec;
+    doc["freeHeap"] = info.freeHeap;
+    doc["freePsram"] = info.freePsram;
+    doc["sensorOk"] = info.sensorOk;
+    doc["radarOk"] = info.radarOk;
+    String out;
+    serializeJson(doc, out);
+    sendJson(200, out);
+}
+
+void ProvisionManager::handleReboot() {
+    sendJson(200, "{\"ok\":true}");
+    m_rebootAt = millis() + 500;
+}
+
+void ProvisionManager::handleFactoryReset() {
+    ConfigManager::instance().factoryReset();
+    sendJson(200, "{\"ok\":true}");
+    m_rebootAt = millis() + 500;
+}
+
+}  // namespace af

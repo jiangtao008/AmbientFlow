@@ -1,0 +1,4 @@
+.pio/
+.vscode/
+tools/cache/
+.DS_Store

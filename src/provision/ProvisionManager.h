@@ -1,7 +1,7 @@
 /**
  * @file ProvisionManager.h
  * @brief 配置模式：SoftAP + 随机密码、HTTP Server（Web 配置页面与接口）、Captive Portal DNS、
- *        提交后的 Wi-Fi 连接验证（需求 3.7 / 3.8，接口说明 web/接口说明.md）
+ *        提交后的 Wi-Fi 连接验证、Web 固件升级 OTA（需求 3.7 / 3.8，接口说明 web/接口说明.md）
  * @author Ambient Flow
  * @date 2026-11-30
  *
@@ -42,6 +42,8 @@ private:
     void handleInfo();
     void handleReboot();
     void handleFactoryReset();
+    void handleOtaUpload();   // multipart 分块写入 Flash
+    void handleOtaDone();     // 上传结束后返回结果
     void handleNotFound();
     void sendJson(int code, const String &body);
     void touch() { m_lastActivity = millis(); }
@@ -68,6 +70,11 @@ private:
     String   m_scanJson;
     uint32_t m_scanAt = 0;
     bool     m_scanning = false;
+    // OTA 上传
+    bool        m_otaOk = false;
+    const char *m_otaError = "no_file";   // 返回给页面的错误码
+    size_t      m_otaMarkerPos = 0;      // 固件标识已匹配的字符数
+    uint32_t    m_otaChunks = 0;
 };
 
 }  // namespace af

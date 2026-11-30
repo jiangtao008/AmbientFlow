@@ -6,6 +6,7 @@
  */
 #include "system/SystemManager.h"
 #include <esp_heap_caps.h>
+#include <esp_ota_ops.h>
 #include <esp_timer.h>
 #include "AppState.h"
 #include "config/ConfigManager.h"
@@ -199,8 +200,18 @@ void SystemManager::task(void *) {
     // 上电即唤醒：背光渐亮
     self.m_screenOn = false;
     self.wake();
+    bool otaChecked = false;
     for (;;) {
         const uint32_t now = millis();
+        // OTA 回滚确认：本固件是刚升级上来的（PENDING_VERIFY）且已稳定运行一段时间，标记为有效
+        if (!otaChecked && now >= kOtaConfirmMs) {
+            otaChecked = true;
+            esp_ota_img_states_t st;
+            if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY) {
+                esp_ota_mark_app_valid_cancel_rollback();
+                log_i("[ota] new firmware %s confirmed", AF_FIRMWARE_VERSION);
+            }
+        }
         auto &cm = ConfigManager::instance();
         if (cm.revision() != self.m_cfgRev) {
             self.m_cfgRev = cm.revision();

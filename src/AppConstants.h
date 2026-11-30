@@ -48,6 +48,9 @@ constexpr uint8_t  kConfigVersion      = 1;
 constexpr uint32_t kThemeSaveDelayMs   = 5000;          // KEY2 连续切换主题后延迟写入
 constexpr uint32_t kProvisionIdleMs    = 10 * 60 * 1000;
 constexpr uint32_t kProvisionDoneHoldMs = 3000;         // 连接成功后保持热点
+// ---------- OTA ----------
+constexpr uint32_t kOtaConfirmMs       = 30 * 1000;     // 新固件稳定运行多久后确认有效，之前复位会回滚到旧固件
+constexpr uint32_t kOtaRebootDelayMs   = 1000;          // 升级成功后延迟重启，让页面先拿到结果
 
 // ---------- 枚举 ----------
 enum class Lang : uint8_t { Zh = 0, En = 1 };

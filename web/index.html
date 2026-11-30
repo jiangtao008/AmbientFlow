@@ -226,6 +226,11 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border: 0; bord
   max-width: calc(100% - 32px); text-align: center;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+/* 固件升级进度 */
+.pbar { height: 6px; border-radius: 3px; margin-top: 12px; overflow: hidden; background: rgba(255,255,255,.08); }
+.pbar i { display: block; width: 0; height: 100%; border-radius: 3px; transition: width .2s; background: linear-gradient(90deg, rgb(var(--accent-rgb)), rgb(var(--accent2-rgb))); }
+.hint.ok { color: var(--ok); }
+.hint.bad { color: var(--err); }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -391,6 +396,25 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border: 0; bord
       <div class="hint" data-i18n="resetHint"></div>
     </div>
   </section>
+
+  <!-- 固件升级 -->
+  <section class="card">
+    <h2><span data-i18n="ota"></span></h2>
+    <div class="field">
+      <dl class="info"><dt data-i18n="otaCur"></dt><dd id="otaCur">—</dd></dl>
+    </div>
+    <div class="field">
+      <input type="file" id="otaFile" accept=".bin,application/octet-stream" hidden>
+      <div class="actions">
+        <button type="button" class="btn" id="otaPick" data-i18n="otaPick"></button>
+        <button type="button" class="btn" id="otaBtn" data-i18n="otaStart" disabled></button>
+      </div>
+      <div class="hint" id="otaName" hidden></div>
+      <div class="pbar" id="otaBar" hidden><i id="otaFill"></i></div>
+      <div class="hint" id="otaState" hidden></div>
+      <div class="hint" data-i18n="otaHint"></div>
+    </div>
+  </section>
 </div>
 
 <div class="bar"><div class="in">
@@ -468,6 +492,12 @@ const I18N = {
     eRequired: '此项必填', eNoNet: '请先在上方列表中选择 Wi-Fi 网络', eSsidLen: '网络名称不能超过 32 字节', ePwLen: '密码长度应为 8～64 位', ePwReq: '请输入密码',
     eNtp: '请输入有效的服务器地址', eLatLon: '请同时填写纬度（-90～90）和经度（-180～180），或都不填', eName: '名称长度为 1～24 个字符',
     eForm: '请检查标红的配置项', eNet: '无法连接设备，请确认手机仍连接在设备热点上',
+    ota: '固件升级', otaCur: '当前版本', otaPick: '选择固件文件', otaStart: '开始升级',
+    otaHint: '请选择编译生成的 firmware.bin。升级期间请保持手机连接设备热点，不要断电；升级完成后设备自动重启并退出配置模式。',
+    otaUploading: '正在上传 {p}%', otaVerifying: '正在校验固件…', otaDone: '升级成功，设备正在重启…',
+    cfOtaT: '升级固件', cfOtaM: '设备固件将升级为「{name}」。升级期间不要断电，完成后设备自动重启，未保存的修改会丢失。',
+    eOtaType: '请选择 .bin 固件文件', eOtaSize: '文件过大，固件不能超过 7 MB', eOtaImage: '不是有效的流境固件文件',
+    eOtaWrite: '写入固件失败，请重试', eOtaAbort: '上传中断，请重试',
   },
   en: {
     subtitle: 'Device Setup',
@@ -505,6 +535,12 @@ const I18N = {
     eRequired: 'Required', eNoNet: 'Please choose a Wi-Fi network above', eSsidLen: 'Network name must be at most 32 bytes', ePwLen: 'Password must be 8–64 characters', ePwReq: 'Please enter the password',
     eNtp: 'Enter a valid server address', eLatLon: 'Enter both latitude (-90 to 90) and longitude (-180 to 180), or leave both blank', eName: 'Name must be 1–24 characters',
     eForm: 'Please fix the highlighted fields', eNet: 'Cannot reach the device. Make sure your phone is still on its hotspot.',
+    ota: 'Firmware update', otaCur: 'Current version', otaPick: 'Choose file', otaStart: 'Update',
+    otaHint: 'Choose the firmware.bin produced by the build. Keep your phone on the device hotspot and do not unplug the device. It restarts and leaves setup mode when the update finishes.',
+    otaUploading: 'Uploading {p}%', otaVerifying: 'Verifying firmware…', otaDone: 'Update complete. Restarting…',
+    cfOtaT: 'Update firmware', cfOtaM: 'The device will be updated with "{name}". Do not unplug it. It restarts when done and unsaved changes will be lost.',
+    eOtaType: 'Please choose a .bin firmware file', eOtaSize: 'File too large. Firmware must be 7 MB or less', eOtaImage: 'Not a valid Ambient Flow firmware file',
+    eOtaWrite: 'Failed to write firmware. Please try again', eOtaAbort: 'Upload interrupted. Please try again',
   },
 };
 let lang = 'zh';
@@ -581,6 +617,16 @@ const realApi = {
   info: () => request('/api/info'),
   reboot: () => request('/api/reboot', {}),
   reset: () => request('/api/factory-reset', {}),
+  // 固件上传用 XHR：fetch 拿不到上传进度
+  ota: (file, onProgress) => new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/ota');
+    xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    xhr.onload = () => { let d = {}; try { d = JSON.parse(xhr.responseText); } catch (_) {} resolve(xhr.status === 200 ? d : Object.assign({ ok: false }, d)); };
+    xhr.onerror = xhr.onabort = () => reject(new Error('network'));
+    const fd = new FormData(); fd.append('firmware', file, file.name);
+    xhr.send(fd);
+  }),
 };
 
 // 演示模式：模拟设备接口，配置保存在 localStorage
@@ -637,6 +683,10 @@ const mockApi = (() => {
     },
     async reboot() { await wait(400); return { ok: true }; },
     async reset() { await wait(400); cfg = clone(DEFAULTS); store(cfg); return { ok: true }; },
+    async ota(file, onProgress) {
+      for (let i = 1; i <= 20; i++) { await wait(120); onProgress(i / 20); }
+      await wait(800); return { ok: true };
+    },
   };
 })();
 const api = MOCK ? mockApi : realApi;
@@ -796,6 +846,7 @@ function renderInfo() {
     ['iHeap', kb(i.freeHeap)], ['iPsram', mb(i.freePsram)],
     ['iSensor', i.sensorOk ? t('ok') : t('bad'), !i.sensorOk], ['iRadar', i.radarOk ? t('ok') : t('bad'), !i.radarOk],
   ];
+  $('otaCur').textContent = i.firmware || '—';
   $('info').innerHTML = rows.map(([k, v, bad]) => `<dt>${t(k)}</dt><dd${bad ? ' class="bad"' : ''}>${escapeHtml(v)}</dd>`).join('');
 }
 async function loadInfo() { try { S.info = await api.info(); renderInfo(); } catch (_) {} }
@@ -939,6 +990,43 @@ function confirmBox(title, msg, danger) {
   });
 }
 
+/* ----- 固件升级 ----- */
+const OTA_MAX = 0x700000;                          // 与 partitions.csv 中 app 分区大小一致
+const OTA_ERR = { invalid_image: 'eOtaImage', too_large: 'eOtaSize', no_file: 'eOtaType', aborted: 'eOtaAbort' };
+let otaFile = null, otaBusy = false;
+function otaState(msg, cls) { const el = $('otaState'); el.hidden = !msg; el.textContent = msg || ''; el.className = 'hint' + (cls ? ' ' + cls : ''); }
+function otaLock(on) { otaBusy = on; ['otaPick', 'otaBtn', 'saveBtn', 'rebootBtn', 'resetBtn'].forEach(id => { $(id).disabled = on; }); if (!on) $('otaBtn').disabled = !otaFile; }
+async function pickOta(file) {
+  otaFile = null; $('otaBtn').disabled = true; $('otaBar').hidden = true; otaState('');
+  $('otaName').hidden = !file;
+  if (!file) return;
+  $('otaName').textContent = `${file.name} · ${(file.size / 1048576).toFixed(2)} MB`;
+  if (!/\.bin$/i.test(file.name) || !file.size) { otaState(t('eOtaType'), 'bad'); return; }
+  if (file.size > OTA_MAX) { otaState(t('eOtaSize'), 'bad'); return; }
+  // ESP32 固件镜像首字节为 0xE9，先在页面上拦掉明显选错的文件
+  try { if (file.slice(0, 1).arrayBuffer && new Uint8Array(await file.slice(0, 1).arrayBuffer())[0] !== 0xE9) { otaState(t('eOtaImage'), 'bad'); return; } } catch (_) {}
+  otaFile = file; $('otaBtn').disabled = false;
+}
+async function startOta() {
+  if (!otaFile || otaBusy) return;
+  if (!await confirmBox(t('cfOtaT'), t('cfOtaM', { name: otaFile.name }), false)) return;
+  otaLock(true); $('otaBar').hidden = false; $('otaFill').style.width = '0%';
+  otaState(t('otaUploading', { p: 0 }));
+  try {
+    const r = await api.ota(otaFile, f => {
+      $('otaFill').style.width = (f * 100).toFixed(1) + '%';
+      otaState(f < 1 ? t('otaUploading', { p: Math.floor(f * 100) }) : t('otaVerifying'));
+    });
+    if (r && r.ok) {
+      otaState(t('otaDone'), 'ok'); toast(t('otaDone')); notifyParent({ type: 'reboot' });
+      if (MOCK) setTimeout(() => otaLock(false), 2000);
+      return;                                     // 设备即将重启，保持按钮禁用
+    }
+    otaState(t(OTA_ERR[r && r.error] || 'eOtaWrite'), 'bad');
+  } catch (_) { otaState(t('eNet'), 'bad'); }
+  $('otaBar').hidden = true; otaLock(false);
+}
+
 /* ======================= 事件绑定 ======================= */
 bindSeg('langTop', setLang); bindSeg('langCfg', setLang);
 bindSeg('hour24'); bindSeg('interval'); bindSeg('animSpeed'); bindSeg('sensitivity');
@@ -959,6 +1047,9 @@ $('ntp').addEventListener('input', () => setErr('f-ntp', ''));
 $('devName').addEventListener('input', () => { setErr('f-name', ''); $('hdrName').textContent = $('devName').value.trim() || 'AmbientFlow'; });
 $('eyeBtn').onclick = () => { const p = $('password'); p.type = p.type === 'password' ? 'text' : 'password'; };
 $('saveBtn').onclick = save;
+$('otaPick').onclick = () => { $('otaFile').value = ''; $('otaFile').click(); };
+$('otaFile').addEventListener('change', e => pickOta(e.target.files[0]));
+$('otaBtn').onclick = startOta;
 $('rebootBtn').onclick = async () => {
   if (!await confirmBox(t('cfRebootT'), t('cfRebootM'), false)) return;
   try { await api.reboot(); toast(t('rebooting')); notifyParent({ type: 'reboot' }); } catch (_) { toast(t('eNet')); }

@@ -1,12 +1,13 @@
 /**
  * @file ProvisionManager.cpp
- * @brief 配置模式实现
+ * @brief 配置模式实现（含 Web 固件升级 OTA）
  * @author Ambient Flow
  * @date 2026-11-30
  */
 #include "provision/ProvisionManager.h"
 #include <ArduinoJson.h>
 #include <DNSServer.h>
+#include <Update.h>
 #include <WebServer.h>
 #include <WiFi.h>
 #include <esp_random.h>
@@ -28,6 +29,23 @@ const IPAddress kApMask(255, 255, 255, 0);
 constexpr uint32_t kSaveShowMs = 400;        // "正在保存" 至少显示的时间
 constexpr uint32_t kConnectTimeoutMs = 20000;
 constexpr uint32_t kScanCacheMs = 15000;
+
+// 固件标识：本工程每个固件的只读数据段里都有这串字符（下面的匹配代码引用了它），
+// 上传的文件中找不到它就拒绝写入启动分区，防止刷入其他工程的固件。'<' 在串中只出现一次，匹配失败时可直接回退。
+constexpr char kFwMarker[] = "<AmbientFlow-firmware-image>";
+constexpr size_t kFwMarkerLen = sizeof(kFwMarker) - 1;
+constexpr uint32_t kOtaYieldChunks = 8;      // 每写入若干块让出一次 CPU，避免 Core 0 空闲任务看门狗超时
+
+const char *otaErrorCode(uint8_t err) {
+    switch (err) {
+        case UPDATE_ERROR_SPACE:
+        case UPDATE_ERROR_SIZE: return "too_large";
+        case UPDATE_ERROR_MAGIC_BYTE:
+        case UPDATE_ERROR_READ:
+        case UPDATE_ERROR_ACTIVATE: return "invalid_image";
+        default: return "write_failed";
+    }
+}
 
 volatile int g_discReason = 0;
 volatile int g_discCount = 0;
@@ -225,6 +243,7 @@ void ProvisionManager::setupRoutes() {
     g_server.on("/api/info", HTTP_GET, [this] { handleInfo(); });
     g_server.on("/api/reboot", HTTP_POST, [this] { handleReboot(); });
     g_server.on("/api/factory-reset", HTTP_POST, [this] { handleFactoryReset(); });
+    g_server.on("/api/ota", HTTP_POST, [this] { handleOtaDone(); }, [this] { handleOtaUpload(); });
     g_server.onNotFound([this] { handleNotFound(); });
 }
 
@@ -372,6 +391,71 @@ void ProvisionManager::handleFactoryReset() {
     ConfigManager::instance().factoryReset();
     sendJson(200, "{\"ok\":true}");
     m_rebootAt = millis() + 500;
+}
+
+void ProvisionManager::handleOtaUpload() {
+    touch();
+    HTTPUpload &up = g_server.upload();
+    switch (up.status) {
+        case UPLOAD_FILE_START:
+            m_otaOk = false;
+            m_otaError = nullptr;
+            m_otaMarkerPos = 0;
+            m_otaChunks = 0;
+            if (Update.isRunning()) Update.abort();
+            // 大小未知时按目标分区大小准备，超出分区会报 UPDATE_ERROR_SPACE
+            if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) m_otaError = "no_partition";
+            log_i("[ota] start %s", up.filename.c_str());
+            break;
+        case UPLOAD_FILE_WRITE:
+            if (m_otaError) break;
+            for (size_t i = 0; i < up.currentSize && m_otaMarkerPos < kFwMarkerLen; ++i) {
+                const char c = static_cast<char>(up.buf[i]);
+                if (c == kFwMarker[m_otaMarkerPos]) ++m_otaMarkerPos;
+                else m_otaMarkerPos = c == kFwMarker[0] ? 1 : 0;
+            }
+            if (Update.write(up.buf, up.currentSize) != up.currentSize) {
+                m_otaError = otaErrorCode(Update.getError());
+                Update.abort();
+                log_w("[ota] write failed: %s", m_otaError);
+            }
+            if (++m_otaChunks % kOtaYieldChunks == 0) vTaskDelay(1);
+            break;
+        case UPLOAD_FILE_END:
+            if (m_otaError) break;
+            if (m_otaMarkerPos < kFwMarkerLen) {
+                m_otaError = "invalid_image";
+                Update.abort();
+                log_w("[ota] marker not found, rejected");
+                break;
+            }
+            // end() 校验镜像（魔数、校验和、SHA256、芯片型号）并把它设为下次启动分区
+            if (Update.end(true)) {
+                m_otaOk = true;
+                log_i("[ota] done, %u bytes", static_cast<unsigned>(up.totalSize));
+            } else {
+                m_otaError = otaErrorCode(Update.getError());
+                log_w("[ota] verify failed: %s", m_otaError);
+            }
+            break;
+        case UPLOAD_FILE_ABORTED:
+            Update.abort();
+            m_otaError = "aborted";
+            log_w("[ota] upload aborted");
+            break;
+    }
+}
+
+void ProvisionManager::handleOtaDone() {
+    touch();
+    if (m_otaOk) {
+        sendJson(200, "{\"ok\":true}");
+        m_rebootAt = millis() + kOtaRebootDelayMs;
+    } else {
+        sendJson(400, String("{\"ok\":false,\"error\":\"") + (m_otaError ? m_otaError : "no_file") + "\"}");
+    }
+    m_otaOk = false;
+    m_otaError = "no_file";
 }
 
 }  // namespace af

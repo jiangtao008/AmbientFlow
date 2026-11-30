@@ -30,6 +30,9 @@
 #include "ui/UIManager.h"
 
 using namespace af;
+// 覆盖 Arduino 核心的弱符号：启动时不要立即把 OTA 新固件标记为有效，
+// 由 SystemTask 在稳定运行 kOtaConfirmMs 后确认；确认前复位或崩溃，bootloader 会回滚到上一个固件。
+extern "C" bool verifyRollbackLater() { return true; }
 
 namespace {
 void startTask(TaskFunction_t fn, const char *name, uint32_t stack, UBaseType_t prio, BaseType_t core) {

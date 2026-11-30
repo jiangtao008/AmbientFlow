@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>流境 Ambient Flow · UI 预览</title>
+<!--
+  流境（Ambient Flow）856 x 142 双屏 UI 效果预览
+  对应需求文档 V1.2 第 4 章视觉规范。所有画面先以设备原生分辨率 856 x 142 渲染，
+  再可选模拟 RGB565 量化 / 抖动，最后拆分到左右两块屏幕显示。
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700&family=Jost:wght@200;300;400;500;600;700&family=Outfit:wght@200;300;400;500;600;700&family=Manrope:wght@200;300;400;500;600;700&family=Montserrat:wght@200;300;400;500;600;700&family=Noto+Sans+SC:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<style>
+  :root {
+    --bg: #060608;
+    --line: rgba(255, 255, 255, .08);
+    --text: #ECECF0;
+    --dim: rgba(236, 236, 240, .52);
+    --faint: rgba(236, 236, 240, .30);
+    --accent: #2F6BFF;
+    --s: 1.8;
+    --seam: 6px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(1400px 700px at 50% 18%, #13131a 0%, rgba(6,6,8,0) 70%),
+      var(--bg);
+    color: var(--text);
+    font-family: "Inter", -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  header {
+    display: flex; justify-content: space-between; align-items: flex-end;
+    padding: 36px 48px 0; max-width: 1760px; margin: 0 auto;
+  }
+  .brand { font-size: 12px; letter-spacing: .38em; text-transform: uppercase; color: var(--dim); }
+  .brand b { color: var(--text); font-weight: 500; }
+  .title { margin-top: 10px; font-size: 26px; font-weight: 200; letter-spacing: .01em; }
+  .meta { font-size: 12px; color: var(--faint); letter-spacing: .08em; text-align: right; line-height: 1.8; }
+
+  .stage {
+    position: relative; display: flex; flex-direction: column; align-items: center;
+    padding: 84px 24px 36px;
+  }
+  .wall-glow {
+    position: absolute; top: 40px; left: 50%; transform: translateX(-50%);
+    filter: blur(46px) saturate(1.5); opacity: .55; pointer-events: none;
+    width: calc((856px + var(--seam)) * var(--s) * 1.04);
+    height: calc(142px * var(--s) * 1.9);
+  }
+  .device {
+    position: relative; display: flex; gap: var(--seam);
+    padding: calc(8px * var(--s)) calc(10px * var(--s));
+    border-radius: calc(7px * var(--s));
+    background: linear-gradient(180deg, #17171b 0%, #0b0b0d 55%, #08080a 100%);
+    box-shadow:
+      0 1px 0 rgba(255,255,255,.07) inset,
+      0 -1px 0 rgba(0,0,0,.6) inset,
+      0 0 0 1px rgba(255,255,255,.035),
+      0 40px 90px rgba(0,0,0,.65),
+      0 12px 24px rgba(0,0,0,.45);
+  }
+  .device::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(115deg, rgba(255,255,255,.05) 0%, rgba(255,255,255,0) 32%);
+  }
+  .screen { position: relative; background: #000; border-radius: 1px; overflow: hidden; }
+  .screen canvas {
+    display: block;
+    width: calc(428px * var(--s)); height: calc(142px * var(--s));
+  }
+  .pixelated .screen canvas { image-rendering: pixelated; }
+  .caption {
+    margin-top: 26px; font-size: 11px; letter-spacing: .22em; text-transform: uppercase;
+    color: rgba(236,236,240,.42); font-variant-numeric: tabular-nums; min-height: 16px; text-align: center;
+  }
+  .caption span { color: var(--text); }
+
+  .workbench {
+    max-width: 1640px; margin: 8px auto 64px; padding: 0 48px;
+    display: grid; grid-template-columns: 372px 1fr; gap: 32px; align-items: start;
+  }
+  @media (max-width: 1080px) { .workbench { grid-template-columns: 1fr; } .phone-col { justify-self: center; } }
+  .panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+  .phone-col { position: sticky; top: 24px; }
+  .phone {
+    position: relative; width: 372px; height: 780px; border-radius: 52px; padding: 12px;
+    background: linear-gradient(160deg, #24242a, #0d0d10 40%, #18181c);
+    box-shadow: 0 0 0 1px rgba(255,255,255,.06), 0 40px 80px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.05);
+  }
+  .phone::before {
+    content: ""; position: absolute; top: 22px; left: 50%; transform: translateX(-50%); z-index: 2;
+    width: 112px; height: 32px; border-radius: 16px; background: #000;
+  }
+  .phone iframe { width: 100%; height: 100%; border: 0; border-radius: 40px; background: #07080B; display: block; }
+  .phone-cap { margin-top: 16px; text-align: center; font-size: 12px; color: var(--faint); line-height: 1.8; }
+  .phone-cap a { color: var(--dim); }
+  .group {
+    border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 18px;
+    background: linear-gradient(180deg, rgba(255,255,255,.025), rgba(255,255,255,.008));
+  }
+  .group h3 {
+    margin: 0 0 12px; font-size: 12px; font-weight: 500; letter-spacing: .12em; color: var(--dim);
+  }
+  .group h3 small { font-weight: 400; color: var(--faint); letter-spacing: .04em; margin-left: 6px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .row + .row { margin-top: 10px; }
+  .chip {
+    appearance: none; border: 1px solid var(--line); background: rgba(255,255,255,.02);
+    color: var(--text); font: inherit; font-size: 13px; padding: 7px 13px; border-radius: 999px;
+    cursor: pointer; transition: border-color .25s, background .25s, color .25s; user-select: none;
+  }
+  .chip:hover { border-color: rgba(255,255,255,.2); }
+  .chip.on {
+    border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  .chip kbd {
+    font: inherit; font-size: 11px; color: var(--faint); margin-left: 6px;
+    border: 1px solid var(--line); border-radius: 4px; padding: 0 4px;
+  }
+  .swatch {
+    width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); cursor: pointer;
+    position: relative; transition: transform .25s;
+  }
+  .swatch:hover { transform: scale(1.06); }
+  .swatch.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px rgba(255,255,255,.65); }
+  .swatch-label { font-size: 12px; color: var(--dim); margin-left: 4px; }
+  .hold { position: relative; overflow: hidden; }
+  .hold::before {
+    content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--p, 0) * 100%);
+    background: color-mix(in srgb, var(--accent) 35%, transparent); z-index: 0;
+  }
+  .hold span { position: relative; z-index: 1; }
+  label.field { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--dim); width: 100%; }
+  label.field + label.field { margin-top: 8px; }
+  label.field output { color: var(--text); min-width: 54px; text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { flex: 1; accent-color: var(--accent); }
+  select {
+    appearance: none; background: rgba(255,255,255,.03); color: var(--text); font: inherit; font-size: 13px;
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 28px 6px 10px; cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, var(--dim) 50%), linear-gradient(135deg, var(--dim) 50%, transparent 50%);
+    background-position: calc(100% - 14px) 52%, calc(100% - 9px) 52%;
+    background-size: 5px 5px; background-repeat: no-repeat;
+  }
+  select option { background: #111; }
+  .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--dim); cursor: pointer; }
+  .check input { accent-color: var(--accent); }
+  .note { font-size: 12px; color: var(--faint); line-height: 1.7; margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="brand"><b>流境</b> &nbsp;Ambient Flow</div>
+    <div class="title">856 × 142 双屏 UI 效果预览</div>
+  </div>
+  <div class="meta">需求文档 V1.2 · 第 4 章视觉规范<br>键盘：1 = KEY1 &nbsp;2 = KEY2 &nbsp;同时按住 1+2 三秒 = 配置模式</div>
+</header>
+
+<section class="stage" id="stage">
+  <canvas class="wall-glow" id="glow" width="214" height="36"></canvas>
+  <div class="device" id="device">
+    <div class="screen"><canvas id="lcdA" width="428" height="142"></canvas></div>
+    <div class="screen"><canvas id="lcdB" width="428" height="142"></canvas></div>
+  </div>
+  <div class="caption" id="caption"></div>
+</section>
+
+<div class="workbench">
+<div class="phone-col">
+  <div class="phone"><iframe id="webcfg" src="../web/index.html?mock=1&embed=1" title="Web 配置页"></iframe></div>
+  <div class="phone-cap">Web 配置页 · 手机端（演示模式）<br>在手机页面点击「保存并连接」，设备预览会同步进入配网流程<br><a href="../web/index.html?mock=1" target="_blank">在新窗口打开</a></div>
+</div>
+<section class="panel">
+  <div class="group">
+    <h3>页面<small>KEY1 短按循环</small></h3>
+    <div class="row" id="pageBtns"></div>
+    <div class="row">
+      <button class="chip" id="key1">KEY1 切页面<kbd>1</kbd></button>
+      <button class="chip" id="key2">KEY2 切主题<kbd>2</kbd></button>
+      <button class="chip hold" id="holdBtn"><span>KEY1 + KEY2 长按 3 秒 · 配置模式</span></button>
+    </div>
+  </div>
+
+  <div class="group">
+    <h3>主题<small>KEY2 短按循环</small></h3>
+    <div class="row" id="themeBtns"></div>
+    <div class="row"><span class="swatch-label" id="themeName"></span></div>
+  </div>
+
+  <div class="group">
+    <h3>人体感应<small>模拟 LD2410D</small></h3>
+    <div class="row" id="presenceBtns"></div>
+    <div class="row">
+      <label class="check">无人熄屏延时
+        <select id="leaveDelay"><option value="5">5 秒（演示）</option><option value="20">20 秒（默认值）</option></select>
+      </label>
+    </div>
+  </div>
+
+  <div class="group">
+    <h3>环境数据<small>温度只在主题色板内微调色温</small></h3>
+    <label class="field">温度 <input type="range" id="temp" min="14" max="34" step="0.1" value="25.6"><output id="tempOut"></output></label>
+    <label class="field">湿度 <input type="range" id="hum" min="25" max="95" step="1" value="62"><output id="humOut"></output></label>
+    <div class="row">
+      <select id="weather">
+        <option value="sunny">晴</option><option value="cloudy" selected>多云</option>
+        <option value="overcast">阴</option><option value="rain">雨</option><option value="snow">雪</option>
+      </select>
+      <label class="check"><input type="checkbox" id="offline">模拟断网</label>
+      <label class="check"><input type="checkbox" id="sensorErr">传感器异常</label>
+    </div>
+  </div>
+
+  <div class="group">
+    <h3>显示<small>贴近真机效果</small></h3>
+    <div class="row">
+      <select id="lang" title="语言"><option value="zh" selected>中文</option><option value="en">English</option></select>
+      <select id="font" title="字体">
+        <option>Inter</option><option>Jost</option><option>Outfit</option><option>Manrope</option><option>Montserrat</option>
+      </select>
+      <select id="rgb" title="色彩">
+        <option value="dither" selected>RGB565 + 抖动</option><option value="plain">RGB565 无抖动</option><option value="off">真彩色</option>
+      </select>
+      <select id="fps" title="帧率">
+        <option value="15" selected>15 FPS（设备目标）</option><option value="10">10 FPS</option><option value="60">60 FPS</option>
+      </select>
+    </div>
+    <div class="row">
+      <select id="speed" title="动画速度"><option value="0.6">动画 慢</option><option value="1" selected>动画 标准</option><option value="1.5">动画 快</option></select>
+      <select id="scale" title="缩放"><option value="fit" selected>适应窗口</option><option value="1">1×</option><option value="2">2×</option></select>
+      <select id="clock" title="时钟"><option value="real" selected>实时时钟</option><option value="demo">演示 22:48</option></select>
+    </div>
+    <label class="field">亮度 <input type="range" id="bright" min="10" max="100" step="5" value="80"><output id="brightOut"></output></label>
+    <div class="row"><label class="check"><input type="checkbox" id="seam">显示中缝避让区（X 412～444）</label></div>
+  </div>
+
+  <div class="group">
+    <h3>配置模式<small>需先进入配置模式</small></h3>
+    <div class="row">
+      <button class="chip" id="cfgRun">模拟配网流程</button>
+      <button class="chip" id="cfgFail">模拟连接失败</button>
+    </div>
+    <div class="note">配置模式下屏幕常亮，不受人体感应控制；配网成功 3 秒后回到默认页面。也可以直接在左侧手机页面填写并保存。</div>
+  </div>
+</section>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ======================= 常量与规范数据 ======================= */
+const W = 856, H = 142;
+const LW = 428, LH = 71;                       // 背景低分辨率渲染尺寸（1/2）
+const TEXT = [242, 242, 245];
+const ERR = [255, 107, 107];
+const TEMP_C = [255, 159, 90], HUM_C = [90, 200, 255];
+
+const THEMES = [
+  { id: 'fluid',    name: 'Fluid',    cn: '深海流体',   base: '#05070D', primary: '#2F6BFF', secondary: '#00C2D1', highlight: '#9FD8FF' },
+  { id: 'aurora',   name: 'Aurora',   cn: '极光',       base: '#04080A', primary: '#19E3A6', secondary: '#7B5CFF', highlight: '#C8FFF0' },
+  { id: 'particle', name: 'Particle', cn: '香槟金微粒', base: '#0A0806', primary: '#E8B86A', secondary: '#FF8A5B', highlight: '#FFF1D6' },
+  { id: 'wave',     name: 'Wave',     cn: '暮色波浪',   base: '#080611', primary: '#FF7A59', secondary: '#8A5CFF', highlight: '#FFD9C9' },
+  { id: 'nebula',   name: 'Nebula',   cn: '星云',       base: '#06040C', primary: '#A35CFF', secondary: '#FF4FD8', highlight: '#E9D9FF' },
+  { id: 'blossom',  name: 'Blossom',  cn: '少女粉',     base: '#0C0609', primary: '#F4A6C6', secondary: '#FFC1B0', highlight: '#FFE6EF' },
+];
+const PAGES = ['A', 'B', 'C', 'D'];
+const PAGE_CN = { A: '环境主页', B: '当日曲线', C: '艺术展示', D: '设备信息', CFG: '配置模式' };
+const PRESENCE = [
+  { id: 'none', cn: '无人' }, { id: 'still', cn: '静止' }, { id: 'moving', cn: '移动' },
+  { id: 'approach', cn: '靠近' }, { id: 'leave', cn: '远离' },
+];
+// 各人体状态对应的动画目标参数（速度上限 3 倍）
+const TARGETS = {
+  still:    { speed: 1.0, ripple: 0.0, conv: 0.0, energy: 0.15 },
+  moving:   { speed: 2.6, ripple: 1.0, conv: 0.0, energy: 1.0 },
+  approach: { speed: 1.8, ripple: 0.4, conv: 1.0, energy: 0.7 },
+  leave:    { speed: 0.8, ripple: 0.2, conv: -1.0, energy: 0.4 },
+  none:     { speed: 0.6, ripple: 0.0, conv: -0.5, energy: 0.0 },
+};
+const WEATHER = {
+  sunny:    { name: 'SUNNY',      t: 18, hi: 21, lo: 11, rain: 5,  wind: 2 },
+  cloudy:   { name: 'CLOUDY',     t: 12, hi: 15, lo: 8,  rain: 20, wind: 3 },
+  overcast: { name: 'OVERCAST',   t: 10, hi: 12, lo: 7,  rain: 35, wind: 4 },
+  rain:     { name: 'LIGHT RAIN', t: 9,  hi: 11, lo: 6,  rain: 80, wind: 5 },
+  snow:     { name: 'SNOW',       t: -2, hi: 0,  lo: -5, rain: 60, wind: 3 },
+};
+const CFG_STATUS = ['WAITING FOR CONNECTION', 'PHONE CONNECTED', 'SAVING', 'CONNECTING TO WI-FI', 'SETUP COMPLETE', 'CONNECTION FAILED'];
+const AP_SSID = 'AmbientFlow-A1B2', AP_PASS = '82736415';
+
+/* ======================= 状态 ======================= */
+const qs = new URLSearchParams(location.search);
+const S = {
+  page: 'A', prevPage: null, pageT0: -1e9,
+  theme: 0, prevTheme: null, themeT0: -1e9,
+  cfgStatus: 0, cfgTimers: [],
+  presence: 'still', sys: 'IDLE', leaveAt: 0, wakeT0: -1e9, sleepT0: -1e9,
+  temp: 25.6, hum: 62, weather: 'cloudy', offline: false, sensorErr: false,
+  lang: 'zh', hour24: true, tOff: 0, hOff: 0, deviceName: 'AmbientFlow', defaultPage: 'A',
+  font: 'Inter', rgb: 'dither', fps: 15, seam: false, bright: 0.8, animSpeed: 1, clock: 'real', leaveDelay: 5,
+  dim: 0, bootT: performance.now(),
+};
+const P = { speed: 1, ripple: 0, conv: 0, energy: 0.15 };  // 平滑后的动画参数
+let animT = 0;                                            // 动画时间（受速度影响）
+
+/* ======================= 工具函数 ======================= */
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => { t = clamp(t); return t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; };
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const rgba = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+const mixc = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+
+function rgb2hsl([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b); let h = 0, s = 0; const l = (mx + mn) / 2;
+  if (mx !== mn) {
+    const d = mx - mn; s = l > .5 ? d / (2 - mx - mn) : d / (mx + mn);
+    h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60;
+  }
+  return [h, s, l];
+}
+function hsl2rgb([h, s, l]) {
+  h = ((h % 360) + 360) % 360 / 360;
+  if (s === 0) return [l * 255, l * 255, l * 255];
+  const q = l < .5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+  const f = t => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < .5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+  return [f(h + 1 / 3) * 255, f(h) * 255, f(h - 1 / 3) * 255];
+}
+// 温度色温微调：向暖色（30°）或冷色（210°）方向偏移，最多 15°
+function shiftHue(c, deg) {
+  if (!deg) return c;
+  const hsl = rgb2hsl(c); const target = deg > 0 ? 30 : 210;
+  let d = ((target - hsl[0] + 540) % 360) - 180;
+  const step = Math.min(Math.abs(deg), Math.abs(d)) * Math.sign(d);
+  hsl[0] += step; return hsl2rgb(hsl);
+}
+let palCache = {};
+function pal(i) {
+  const shift = Math.round(clamp((S.temp - 24) / 6, -1, 1) * 15);
+  const key = i + ':' + shift;
+  if (!palCache[key]) {
+    const t = THEMES[i];
+    palCache[key] = {
+      base: hex(t.base), primary: shiftHue(hex(t.primary), shift),
+      secondary: shiftHue(hex(t.secondary), shift), highlight: shiftHue(hex(t.highlight), shift),
+    };
+  }
+  return palCache[key];
+}
+
+/* ----- 值噪声 / fbm ----- */
+function hash3(i, j, k) {
+  let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1274126177)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function noise3(x, y, z) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+  let xf = x - xi, yf = y - yi, zf = z - zi;
+  xf = xf * xf * (3 - 2 * xf); yf = yf * yf * (3 - 2 * yf); zf = zf * zf * (3 - 2 * zf);
+  const a = lerp(hash3(xi, yi, zi), hash3(xi + 1, yi, zi), xf);
+  const b = lerp(hash3(xi, yi + 1, zi), hash3(xi + 1, yi + 1, zi), xf);
+  const c = lerp(hash3(xi, yi, zi + 1), hash3(xi + 1, yi, zi + 1), xf);
+  const d = lerp(hash3(xi, yi + 1, zi + 1), hash3(xi + 1, yi + 1, zi + 1), xf);
+  return lerp(lerp(a, b, yf), lerp(c, d, yf), zf);
+}
+function fbm(x, y, z) {
+  return noise3(x, y, z) * .5 + noise3(x * 2.03 + 17, y * 2.03 + 9, z * 1.7) * .3 + noise3(x * 4.1 + 31, y * 4.1 + 5, z * 2.3) * .2;
+}
+
+/* ======================= 画布 ======================= */
+const main = document.createElement('canvas'); main.width = W; main.height = H;
+const ctx = main.getContext('2d', { willReadFrequently: true });
+const low = document.createElement('canvas'); low.width = LW; low.height = LH;
+const lctx = low.getContext('2d');
+const lowImg = lctx.createImageData(LW, LH);
+const lcdA = document.getElementById('lcdA').getContext('2d');
+const lcdB = document.getElementById('lcdB').getContext('2d');
+const glowCtx = document.getElementById('glow').getContext('2d');
+const bgLayers = THEMES.map(() => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; });
+
+function makeSprite(color) {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, rgba(mixc(color, [255, 255, 255], .5), 1));
+  gr.addColorStop(.12, rgba(color, .85));
+  gr.addColorStop(.4, rgba(color, .22));
+  gr.addColorStop(1, rgba(color, 0));
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return c;
+}
+
+// 按低分辨率逐像素着色后放大到逻辑画布
+function lowResPass(dst, fn) {
+  const d = lowImg.data; let k = 0;
+  for (let y = 0; y < LH; y++) {
+    const ny = (y + .5) / LH;
+    for (let x = 0; x < LW; x++) {
+      const nx = (x + .5) / LW * (W / H);
+      const c = fn(nx, ny);
+      d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255; k += 4;
+    }
+  }
+  lctx.putImageData(lowImg, 0, 0);
+  dst.imageSmoothingEnabled = true; dst.imageSmoothingQuality = 'high';
+  dst.drawImage(low, 0, 0, W, H);
+}
+function vignette(g) {
+  let gr = g.createLinearGradient(0, 0, 90, 0);
+  gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 90, H);
+  gr = g.createLinearGradient(W, 0, W - 90, 0);
+  gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(W - 90, 0, 90, H);
+}
+const stars = Array.from({ length: 110 }, (_, i) => ({
+  x: hash3(i, 1, 7) * W, y: hash3(i, 2, 7) * H, r: .4 + hash3(i, 3, 7) * .9, ph: hash3(i, 4, 7) * 6.28, sp: .4 + hash3(i, 5, 7),
+}));
+function drawStars(g, t, amount, tint) {
+  for (const s of stars) {
+    const a = amount * (.25 + .75 * (.5 + .5 * Math.sin(t * s.sp * 1.3 + s.ph))) * (s.r > 1.1 ? 1 : .6);
+    g.fillStyle = rgba(mixc([255, 255, 255], tint, .3), a);
+    g.beginPath(); g.arc(s.x, s.y, s.r, 0, 6.283); g.fill();
+  }
+}
+
+/* ======================= 背景主题渲染器 ======================= */
+const cx0 = (W / H) / 2;
+const renderers = {
+  fluid(g, t, pl) {
+    const freq = 1.2 - (S.hum / 100) * .45, alphaK = 1 - (S.hum / 100) * .25;
+    const { base, primary, secondary, highlight } = pl;
+    lowResPass(g, (nx, ny) => {
+      const dx = nx - cx0, dy = ny - .5;
+      const zoom = 1 - P.conv * .18;
+      let px = (cx0 + dx * zoom) * freq, py = (.5 + dy * zoom) * freq * 1.6;
+      const rr = Math.sqrt(dx * dx + dy * dy * 4);
+      px += P.ripple * .05 * Math.sin(rr * 7 - t * 2.4);
+      const q1 = fbm(px, py, t * .05), q2 = fbm(px + 5.2, py + 1.3, t * .05);
+      const r = fbm(px + 1.9 * q1, py + 1.9 * q2, t * .035 + 3);
+      const a = smooth(.36, .78, r), b = smooth(.42, .78, q2), hl = smooth(.66, .86, r);
+      let env = 1;
+      if (P.conv > 0) env = lerp(1, .35 + .9 * Math.exp(-(dx * dx) / 2.2), P.conv);
+      const k = env * alphaK * (.85 + .3 * P.energy);
+      let c = mixc(base, mixc(primary, base, .45), a * .9 * k);
+      c = mixc(c, mixc(secondary, base, .4), b * a * .75 * k);
+      c = [c[0] + highlight[0] * hl * .22 * k, c[1] + highlight[1] * hl * .22 * k, c[2] + highlight[2] * hl * .22 * k];
+      return c;
+    });
+    vignette(g);
+  },
+
+  aurora(g, t, pl) {
+    const { base, primary, secondary, highlight } = pl;
+    const spread = 1 + (S.hum / 100) * .4;
+    lowResPass(g, (nx, ny) => {
+      const dx = nx - cx0;
+      let v = 0, colT = 0;
+      for (let i = 0; i < 2; i++) {
+        const x = cx0 + dx * (1 - P.conv * .15);
+        const c = .66 + .12 * Math.sin(x * .75 + t * .1 + i * 2.1) + .14 * (noise3(x * .45, i * 7, t * .04) - .5) - i * .1;
+        const d = ny - c;
+        const inten = d < 0 ? Math.exp(-(d * d) / (.12 * spread)) : Math.exp(-(d * d) / .004);
+        const streak = .45 + .55 * noise3(x * 6.5 + i * 3, i, t * .07);
+        const fold = .55 + .45 * Math.sin(x * 2.1 + t * .16 + i * 1.7 + P.ripple * Math.sin(t * 2 + x * 3) * .6);
+        const w = inten * streak * fold * (i ? .6 : 1);
+        v += w; colT += w * smooth(0, -.45, d);
+      }
+      const ct = v > 0 ? colT / v : 0;
+      let env = 1; if (P.conv > 0) env = lerp(1, .4 + .9 * Math.exp(-(dx * dx) / 2.5), P.conv);
+      const k = clamp(v * (.8 + .35 * P.energy) * env, 0, 1.3);
+      const col = mixc(primary, secondary, ct);
+      const sky = mixc(base, [base[0] + 6, base[1] + 10, base[2] + 16], ny);
+      let c = mixc(sky, mixc(col, sky, .35), clamp(k * .85));
+      const hl = smooth(.9, 1.3, k);
+      return [c[0] + highlight[0] * hl * .25, c[1] + highlight[1] * hl * .25, c[2] + highlight[2] * hl * .25];
+    });
+    drawStars(g, t, .35, highlight);
+    vignette(g);
+  },
+
+  blossom: (() => {
+    const N = 42, EXTRA = 22;
+    const ps = Array.from({ length: N + EXTRA }, (_, i) => ({
+      x: hash3(i, 21, 5) * W, y: hash3(i, 22, 5) * H, layer: i % 3, ph: hash3(i, 23, 5) * 6.28,
+      rot: hash3(i, 24, 5) * 6.28, spin: (hash3(i, 25, 5) - .5) * 1.6, flip: .6 + hash3(i, 26, 5) * 1.2,
+      size: .75 + hash3(i, 27, 5) * .5, ci: hash3(i, 28, 5),
+    }));
+    let sprites = null, key0 = '', lastT = 0;
+    // 樱花花瓣：顶端带缺口，自上而下由高光渐变到主色
+    const petalSprite = (c1, c2) => {
+      const c = document.createElement('canvas'); c.width = c.height = 40;
+      const g = c.getContext('2d'); g.translate(20, 20); g.scale(16, 16);
+      g.beginPath(); g.moveTo(0, 1);
+      g.bezierCurveTo(-.95, .35, -.75, -.85, -.16, -1); g.lineTo(0, -.8); g.lineTo(.16, -1);
+      g.bezierCurveTo(.75, -.85, .95, .35, 0, 1); g.closePath();
+      const gr = g.createLinearGradient(0, -1, 0, 1);
+      gr.addColorStop(0, rgba(c1, .95)); gr.addColorStop(1, rgba(c2, .9));
+      g.fillStyle = gr; g.fill();
+      return c;
+    };
+    return (g, t, pl) => {
+      const { base, primary, secondary, highlight } = pl;
+      const k = primary.join() + secondary.join();
+      if (k !== key0) {
+        sprites = [petalSprite(highlight, primary), petalSprite(mixc(highlight, secondary, .4), secondary), makeSprite(primary)];
+        key0 = k;
+      }
+      const dt = clamp(t - lastT, 0, .3); lastT = t;
+      const soft = 1 - (S.hum / 100) * .25;
+      // 由主色推出饱和的深玫瑰色作为暗部过渡，避免浅粉与黑色直接混合发灰
+      const ph = rgb2hsl(primary), sh = rgb2hsl(secondary);
+      const deep = hsl2rgb([ph[0], .52, .32]), deep2 = hsl2rgb([sh[0], .5, .34]);
+      // 背景：缓慢流动的粉色光晕
+      lowResPass(g, (nx, ny) => {
+        const dx = nx - cx0, zoom = 1 - P.conv * .15;
+        const x = cx0 + dx * zoom;
+        const v = fbm(x * .7 + t * .02, ny * 1.3, t * .03);
+        const b = fbm(x * 1.2 + 7, ny * 1.8 + 2, t * .04);
+        let env = 1; if (P.conv > 0) env = lerp(1, .45 + .85 * Math.exp(-(dx * dx) / 2.2), P.conv);
+        const kk = env * soft * (.85 + .25 * P.energy);
+        const glow = Math.exp(-Math.pow((ny - .62) / .5, 2)) * .3;
+        const a = clamp(smooth(.3, .76, v) + glow) * kk;
+        let c = mixc(base, deep, a);
+        c = mixc(c, deep2, smooth(.48, .8, b) * .55 * kk);
+        c = mixc(c, primary, smooth(.62, .9, v) * .32 * kk);
+        return c;
+      });
+      // 少量柔焦光斑
+      g.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 7; i++) {
+        const bx = (hash3(i, 31, 1) * W + t * (4 + i)) % (W + 80) - 40;
+        const by = H * (.2 + .6 * hash3(i, 32, 1)) + Math.sin(t * .4 + i) * 6;
+        const r = 18 + hash3(i, 33, 1) * 22;
+        g.globalAlpha = .07 + .05 * Math.sin(t * .7 + i * 2);
+        g.drawImage(sprites[2], bx - r, by - r, r * 2, r * 2);
+      }
+      g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+      // 花瓣：三层视差，随风斜向飘落
+      const count = N + Math.round(EXTRA * P.energy);
+      for (let i = 0; i < count; i++) {
+        const p = ps[i], lf = .55 + p.layer * .35;
+        const wind = (10 + 6 * Math.sin(t * .3 + p.ph)) * (1 + P.ripple * 1.6);
+        p.x += wind * lf * dt + Math.sin(t * .9 + p.ph) * .25;
+        p.y += (5 + p.layer * 4) * lf * dt * (1 + P.energy * .4);
+        const dx = W / 2 - p.x, dy = H / 2 - p.y, dl = Math.hypot(dx, dy) + 1;
+        const pull = P.conv * (16 + p.layer * 10) * dt;
+        p.x += dx / dl * pull; p.y += dy / dl * pull * .6;
+        p.rot += p.spin * dt * (1 + P.energy);
+        if (p.x > W + 14) p.x -= W + 28; if (p.x < -14) p.x += W + 28;
+        if (p.y > H + 14) { p.y -= H + 28; p.x = hash3(i, Math.floor(t), 9) * W; } if (p.y < -14) p.y += H + 28;
+        const sz = (3.2 + p.layer * 2.6) * p.size;
+        const fl = Math.cos(t * p.flip + p.ph);
+        const edge = smooth(0, 60, p.x) * smooth(0, 60, W - p.x);
+        g.save(); g.translate(p.x, p.y); g.rotate(p.rot);
+        g.scale(sz / 16 * (Math.sign(fl) * Math.max(.22, Math.abs(fl))), sz / 16);
+        g.globalAlpha = (.38 + p.layer * .22) * edge;
+        g.drawImage(sprites[p.ci < .7 ? 0 : 1], -20, -20);
+        g.restore();
+      }
+      g.globalAlpha = 1;
+      vignette(g);
+    };
+  })(),
+
+  nebula(g, t, pl) {
+    const { base, primary, secondary, highlight } = pl;
+    const freq = 1 - (S.hum / 100) * .3;
+    lowResPass(g, (nx, ny) => {
+      const dx = nx - cx0, dy = ny - .5, zoom = 1 - P.conv * .2;
+      const x = (cx0 + dx * zoom) * freq, y = (.5 + dy * zoom) * freq;
+      const v1 = fbm(x * .9 + t * .015, y * 1.8, t * .025);
+      const v2 = fbm(x * 1.6 + 9, y * 2.6 + 3, t * .035 + P.ripple * .3 * Math.sin(t * 1.5));
+      const dust = fbm(x * 3.5 + 4, y * 4, 7 + t * .01);
+      const n1 = smooth(.4, .82, v1), n2 = smooth(.5, .86, v2), lane = .45 + .55 * smooth(.32, .62, dust);
+      let env = 1; if (P.conv > 0) env = lerp(1, .4 + .9 * Math.exp(-(dx * dx) / 2), P.conv);
+      const k = lane * env * (.85 + .3 * P.energy);
+      return [
+        base[0] + (primary[0] * n1 * .5 + secondary[0] * n2 * n1 * .45 + highlight[0] * Math.pow(n1 * n2, 2) * .35) * k,
+        base[1] + (primary[1] * n1 * .5 + secondary[1] * n2 * n1 * .45 + highlight[1] * Math.pow(n1 * n2, 2) * .35) * k,
+        base[2] + (primary[2] * n1 * .5 + secondary[2] * n2 * n1 * .45 + highlight[2] * Math.pow(n1 * n2, 2) * .35) * k,
+      ];
+    });
+    drawStars(g, t, .7, highlight);
+    vignette(g);
+  },
+
+  particle: (() => {
+    const N = 150, EXTRA = 90;
+    const ps = Array.from({ length: N + EXTRA }, (_, i) => ({
+      x: hash3(i, 11, 3) * W, y: hash3(i, 12, 3) * H, layer: i % 3, ph: hash3(i, 13, 3) * 6.28,
+      size: .6 + hash3(i, 14, 3) * 1.2, ci: hash3(i, 15, 3),
+    }));
+    let sprites = null, spritesKey = '';
+    let lastT = 0;
+    return (g, t, pl) => {
+      const key = pl.primary.join() + pl.secondary.join();
+      if (key !== spritesKey) { sprites = [makeSprite(pl.primary), makeSprite(pl.secondary), makeSprite(pl.highlight)]; spritesKey = key; }
+      const dt = clamp(t - lastT, 0, .3); lastT = t;
+      const { base, primary } = pl;
+      g.fillStyle = rgba(base); g.fillRect(0, 0, W, H);
+      const gr = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, W * .45);
+      gr.addColorStop(0, rgba(primary, .10 + P.conv * .05)); gr.addColorStop(1, rgba(primary, 0));
+      g.save(); g.setTransform(1, 0, 0, .3, 0, H * .35); g.fillStyle = gr; g.fillRect(0, -H, W, H * 3); g.restore();
+      const count = N + Math.round(EXTRA * P.energy);
+      g.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < count; i++) {
+        const p = ps[i];
+        const ang = noise3(p.x * .005, p.y * .012, t * .05 + p.layer) * 12.566;
+        const spd = (6 + p.layer * 7) * (1 + P.ripple * .6);
+        p.x += Math.cos(ang) * spd * dt; p.y += Math.sin(ang) * spd * dt * .5;
+        const dx = W / 2 - p.x, dy = H / 2 - p.y, dl = Math.hypot(dx, dy) + 1;
+        const pull = P.conv * (18 + p.layer * 10) * dt;
+        p.x += dx / dl * pull; p.y += dy / dl * pull * .6;
+        if (p.x < -10) p.x += W + 20; if (p.x > W + 10) p.x -= W + 20;
+        if (p.y < -10) p.y += H + 20; if (p.y > H + 10) p.y -= H + 20;
+        const tw = .55 + .45 * Math.sin(t * (1.1 + p.layer * .4) + p.ph);
+        const edge = smooth(0, 70, p.x) * smooth(0, 70, W - p.x);
+        const r = p.size * (2.2 + p.layer * 2.4) * (1 + P.energy * .25);
+        g.globalAlpha = (.22 + p.layer * .22) * tw * edge;
+        const sp = sprites[p.ci < .62 ? 0 : p.ci < .86 ? 1 : 2];
+        g.drawImage(sp, p.x - r * 4, p.y - r * 4, r * 8, r * 8);
+      }
+      g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+      vignette(g);
+    };
+  })(),
+
+  wave(g, t, pl) {
+    const { base, primary, secondary, highlight } = pl;
+    const bg = g.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, rgba(base)); bg.addColorStop(1, rgba(mixc(base, secondary, .08)));
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    const L = 5, soft = 1 + (S.hum / 100) * .5;
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < L; i++) {
+      const col = mixc(primary, secondary, i / (L - 1));
+      const baseY = H * .42 + i * 13;
+      const A = (9 + i * 3) * (1 + P.energy * .35);
+      const k1 = .006 + i * .0013, k2 = .013 - i * .0009;
+      const env = x => {
+        const gx = Math.exp(-Math.pow((x - W / 2) / 260, 2));
+        return P.conv >= 0 ? lerp(1, .5 + gx, P.conv) : lerp(1, .7, -P.conv);
+      };
+      const y = x => baseY + A * env(x) * (Math.sin(x * k1 + t * (.22 + i * .03) + i * 1.3) * .62 +
+        Math.sin(x * k2 - t * (.17 + i * .02) + i * 2.1) * .38) + P.ripple * 3 * Math.sin(x * .045 - t * 3 + i);
+      g.beginPath(); g.moveTo(0, y(0));
+      for (let x = 8; x <= W; x += 8) g.lineTo(x, y(x));
+      const fill = g.createLinearGradient(0, baseY - A, 0, H);
+      fill.addColorStop(0, rgba(col, .16 / soft)); fill.addColorStop(1, rgba(col, 0));
+      g.lineTo(W, H); g.lineTo(0, H); g.closePath(); g.fillStyle = fill; g.fill();
+      g.beginPath(); g.moveTo(0, y(0));
+      for (let x = 8; x <= W; x += 8) g.lineTo(x, y(x));
+      g.strokeStyle = rgba(mixc(col, highlight, .25), .55 - i * .06); g.lineWidth = 1.2; g.stroke();
+    }
+    g.globalCompositeOperation = 'source-over';
+    vignette(g);
+  },
+};
+
+/* ======================= 文字绘制 ======================= */
+let LA = 1;                          // 当前图层透明度
+const slotCache = {};
+const F = (px, w) => `${w} ${px}px "${S.font}", "Inter", "Noto Sans SC", sans-serif`;
+function slotW(px, w) {
+  const k = S.font + px + w;
+  if (!(k in slotCache)) { ctx.font = F(px, w); slotCache[k] = ctx.measureText('0').width; }
+  return slotCache[k];
+}
+function measure(str, px, w, ls = 0, tab = false) {
+  ctx.font = F(px, w);
+  if (!ls && !tab) return ctx.measureText(str).width;
+  let sum = 0; const sw = tab ? slotW(px, w) : 0;
+  for (const ch of str) sum += (tab && ch >= '0' && ch <= '9' ? sw : ctx.measureText(ch).width) + ls;
+  return sum - ls;
+}
+function text(str, x, y, px, w, opt = {}) {
+  const { color = TEXT, a = 1, ls = 0, tab = false, align = 'left' } = opt;
+  ctx.font = F(px, w); ctx.fillStyle = rgba(color, a * LA); ctx.textBaseline = 'alphabetic';
+  const width = measure(str, px, w, ls, tab);
+  let cx = align === 'right' ? x - width : align === 'center' ? x - width / 2 : x;
+  if (!ls && !tab) { ctx.textAlign = 'left'; ctx.fillText(str, cx, y); return width; }
+  const sw = tab ? slotW(px, w) : 0; ctx.textAlign = 'left';
+  for (const ch of str) {
+    const isD = tab && ch >= '0' && ch <= '9'; const cw = ctx.measureText(ch).width;
+    ctx.fillText(ch, isD ? cx + (sw - cw) / 2 : cx, y);
+    cx += (isD ? sw : cw) + ls;
+  }
+  return width;
+}
+const label = (str, x, y, o = {}) => S.lang === 'zh'
+  ? text(str, x, y, 14, 500, Object.assign({ a: .6 }, o, { ls: Math.min(1, o.ls ?? 1) }))
+  : text(str, x, y, 13, 500, Object.assign({ a: .6, ls: 1.6 }, o));
+
+// 数值变化时 300ms 交叉淡化
+const fx = {};
+function fade(key, str, draw) {
+  const now = performance.now(); let f = fx[key];
+  if (!f) f = fx[key] = { cur: str, prev: null, t0: -1e9 };
+  if (f.cur !== str) { f.prev = f.cur; f.cur = str; f.t0 = now; }
+  const p = ease((now - f.t0) / 300); const save = LA;
+  if (p < 1 && f.prev !== null) { LA = save * (1 - p); draw(f.prev); }
+  LA = save * (f.prev === null ? 1 : p < 1 ? p : 1); const r = draw(f.cur); LA = save; return r;
+}
+function scrim(x, y, rx, ry, a) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(rx / ry, 1);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, ry);
+  g.addColorStop(0, `rgba(0,0,0,${a * LA})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(-ry, -ry, ry * 2, ry * 2); ctx.restore();
+}
+function dot(x, y, color, t, r = 2.5) {
+  const b = .6 + .4 * Math.sin(t * 2.2);
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r * 4);
+  g.addColorStop(0, rgba(color, .55 * b * LA)); g.addColorStop(1, rgba(color, 0));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 4, 0, 6.283); ctx.fill();
+  ctx.fillStyle = rgba(mixc(color, [255, 255, 255], .35), LA); ctx.beginPath(); ctx.arc(x, y, r * .8, 0, 6.283); ctx.fill();
+}
+
+/* ======================= 时间与数据 ======================= */
+function nowDate() {
+  const d = new Date();
+  if (S.clock === 'demo') { d.setHours(22, 48); }
+  return d;
+}
+const pad = n => String(n).padStart(2, '0');
+const DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+function comfort() {
+  if (S.sensorErr) return null;
+  const tv = dispT(), hv = dispH();
+  if (hv >= 70) return 'HUMID';
+  if (hv <= 30) return 'DRY';
+  if (tv >= 28) return 'WARM';
+  if (tv <= 18) return 'COOL';
+  return 'COMFORTABLE';
+}
+let dataCache = { key: '' };
+function curveData() {
+  const d = nowDate(); const mins = d.getHours() * 60 + d.getMinutes();
+  const key = mins + ':' + dispT() + ':' + dispH() + ':' + S.sensorErr;
+  if (dataCache.key === key) return dataCache;
+  const n = Math.floor(mins / 5) + 1;
+  const bump = (h, c, w) => Math.exp(-Math.pow((h - c) / (h < c ? w * .45 : w * 1.7), 2));
+  const tv = [], hv = [];
+  for (let i = 0; i < n; i++) {
+    const h = i * 5 / 60;
+    tv.push(23.2 + 1.3 * Math.sin((h - 9) / 24 * 6.283) + 2.4 * bump(h, 7.6, .5) + 2.1 * bump(h, 21.7, .45) + (noise3(i * .21, 1, 2) - .5) * .5);
+    hv.push(Math.min(95, 55 + 5 * Math.sin((h - 4) / 24 * 6.283) + 31 * bump(h, 7.6, .4) + 27 * bump(h, 21.7, .4) + (noise3(i * .19, 5, 2) - .5) * 4));
+  }
+  if (!S.sensorErr) {
+    const k = Math.min(6, n);
+    for (let j = 0; j < k; j++) {
+      const w = (j + 1) / k, i = n - k + j;
+      tv[i] = lerp(tv[i], dispT(), w); hv[i] = lerp(hv[i], dispH(), w);
+    }
+  }
+  dataCache = { key, n, tv, hv };
+  return dataCache;
+}
+
+/* ======================= 天气图标（线性） ======================= */
+let iconLW = 1.75;
+function iconStroke() {
+  ctx.strokeStyle = rgba(TEXT, .92 * LA); ctx.lineWidth = iconLW; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+}
+function cloudPath(cx, cy, s = 1) {
+  const L = { x: cx - 15 * s, y: cy + 3 * s, r: 9 * s }, T = { x: cx - 1 * s, y: cy - 5 * s, r: 13 * s }, R = { x: cx + 14 * s, y: cy + 2 * s, r: 10 * s };
+  const inter = (a, b) => {
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+    const l = (a.r * a.r - b.r * b.r + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a.r * a.r - l * l));
+    const mx = a.x + dx * l / d, my = a.y + dy * l / d;
+    const p1 = { x: mx + h * dy / d, y: my - h * dx / d }, p2 = { x: mx - h * dy / d, y: my + h * dx / d };
+    return p1.y < p2.y ? p1 : p2;
+  };
+  const ang = (c, p) => Math.atan2(p.y - c.y, p.x - c.x);
+  const i1 = inter(L, T), i2 = inter(T, R);
+  ctx.beginPath();
+  ctx.arc(L.x, L.y, L.r, Math.PI / 2, ang(L, i1));
+  ctx.arc(T.x, T.y, T.r, ang(T, i1), ang(T, i2));
+  ctx.arc(R.x, R.y, R.r, ang(R, i2), Math.PI / 2 + Math.PI * 2);
+  ctx.closePath();
+}
+function weatherIcon(type, px, py, t, sc = 1) {
+  ctx.save(); ctx.translate(px, py); ctx.scale(sc, sc);
+  iconLW = (sc < 1 ? 1.4 : 1.75) / sc; iconStroke();
+  const cx = 0, cy = 0;
+  if (type === 'sunny') {
+    ctx.beginPath(); ctx.arc(cx, cy, 11, 0, 6.283); ctx.stroke();
+    const rot = t * .05;
+    for (let i = 0; i < 8; i++) {
+      const a = rot + i * Math.PI / 4;
+      ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * 17, cy + Math.sin(a) * 17); ctx.lineTo(cx + Math.cos(a) * 23, cy + Math.sin(a) * 23); ctx.stroke();
+    }
+  } else if (type === 'cloudy') {
+    cloudPath(cx, cy + 2); ctx.stroke();
+  } else if (type === 'overcast') {
+    ctx.strokeStyle = rgba(TEXT, .4 * LA); cloudPath(cx + 9, cy - 7, .75); ctx.stroke();
+    iconStroke(); ctx.fillStyle = 'rgba(0,0,0,0)'; cloudPath(cx - 3, cy + 4); ctx.stroke();
+  } else {
+    cloudPath(cx, cy - 6); ctx.stroke();
+    for (let i = 0; i < 3; i++) {
+      const x = cx - 10 + i * 10, ph = (t * .6 + i * .33) % 1;
+      if (type === 'rain') {
+        ctx.globalAlpha = 1 - ph * .6;
+        ctx.beginPath(); ctx.moveTo(x + 2, cy + 13 + ph * 4); ctx.lineTo(x - 2, cy + 21 + ph * 4); ctx.stroke();
+      } else {
+        ctx.globalAlpha = 1 - ph * .5; ctx.fillStyle = rgba(TEXT, .9 * LA);
+        ctx.beginPath(); ctx.arc(x, cy + 15 + ph * 7, 1.6, 0, 6.283); ctx.fill();
+      }
+    }
+  }
+  ctx.restore(); iconLW = 1.75;
+}
+function wifiOff(x, y) {
+  ctx.save(); ctx.strokeStyle = rgba(ERR, .85 * LA); ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+  for (let i = 1; i <= 3; i++) { ctx.beginPath(); ctx.arc(x, y + 6, i * 4, Math.PI * 1.25, Math.PI * 1.75); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(x - 7, y - 7); ctx.lineTo(x + 7, y + 7); ctx.stroke(); ctx.restore();
+}
+
+/* ======================= 设备界面文案（中 / 英） ======================= */
+const DL = {
+  zh: {
+    temp: '温度', hum: '湿度', sensorErr: '传感器异常',
+    COMFORTABLE: '舒适', HUMID: '潮湿', DRY: '干燥', WARM: '偏热', COOL: '偏冷',
+    H: '最高', L: '最低', high: '最高', low: '最低', rain: '降雨', wind: '风速', updated: '更新于', outdoor: '室外',
+    w_sunny: '晴', w_cloudy: '多云', w_overcast: '阴', w_rain: '小雨', w_snow: '雪',
+    DEVICE: '设备名称', FIRMWARE: '固件版本', BUILD: '编译时间', MAC: 'MAC 地址', IP: 'IP 地址', 'WI-FI': 'Wi-Fi',
+    NTP: '时间同步', WEATHER: '天气', UPTIME: '运行时长', SENSOR: '传感器', RADAR: '雷达', MEMORY: '内存',
+    synced: '已同步', ok: '正常', error: '异常', disconnected: '未连接',
+    IDLE: '静止', ACTIVE: '移动', WAKEUP: '唤醒', LEAVING: '离开', FADING: '熄屏', SLEEP: '休眠',
+    step1: '第 1 步 · 连接 Wi-Fi', step2: '第 2 步 · 打开配置页', password: '密码', exitHint: '同时长按两键 3 秒退出',
+    cfg: ['等待手机连接', '手机已连接', '正在保存配置', '正在连接 Wi-Fi', '配置成功', '连接失败'],
+    am: '上午', pm: '下午',
+  },
+  en: {
+    temp: 'TEMP', hum: 'HUMIDITY', sensorErr: 'SENSOR ERROR',
+    COMFORTABLE: 'COMFORTABLE', HUMID: 'HUMID', DRY: 'DRY', WARM: 'WARM', COOL: 'COOL',
+    H: 'H', L: 'L', high: 'HIGH', low: 'LOW', rain: 'RAIN', wind: 'WIND', updated: 'UPDATED', outdoor: 'OUTDOOR',
+    w_sunny: 'SUNNY', w_cloudy: 'CLOUDY', w_overcast: 'OVERCAST', w_rain: 'LIGHT RAIN', w_snow: 'SNOW',
+    DEVICE: 'DEVICE', FIRMWARE: 'FIRMWARE', BUILD: 'BUILD', MAC: 'MAC', IP: 'IP', 'WI-FI': 'WI-FI',
+    NTP: 'NTP', WEATHER: 'WEATHER', UPTIME: 'UPTIME', SENSOR: 'SENSOR', RADAR: 'RADAR', MEMORY: 'MEMORY',
+    synced: 'SYNCED', ok: 'OK', error: 'ERROR', disconnected: 'DISCONNECTED',
+    IDLE: 'IDLE', ACTIVE: 'ACTIVE', WAKEUP: 'WAKEUP', LEAVING: 'LEAVING', FADING: 'FADING', SLEEP: 'SLEEP',
+    step1: 'STEP 1  ·  JOIN WI-FI', step2: 'STEP 2  ·  SETUP PAGE', password: 'PASSWORD', exitHint: 'HOLD 2 KEYS 3S TO EXIT',
+    cfg: CFG_STATUS,
+    am: 'AM', pm: 'PM',
+  },
+};
+const L = k => DL[S.lang][k] ?? DL.en[k] ?? k;
+const ZH_CHARS = Object.values(DL.zh).flat().join('') + '年月日星期日一二三四五六天小时分';
+const dispT = () => S.temp + S.tOff;
+const dispH = () => clamp(S.hum + S.hOff, 0, 99);   // 湿度最大显示 99%
+
+/* ======================= 页面 ======================= */
+const HOME_W = +(qs.get('homeW') || 700);   // 环境主页时间与温湿度字重（粗体）
+const pages = {
+  A(t, pl) {
+    scrim(210, 76, 230, 72, .42); scrim(640, 76, 240, 72, .36);
+    const d = nowDate(); const zh = S.lang === 'zh';
+    let hh = d.getHours(); const pm = hh >= 12;
+    if (!S.hour24) hh = hh % 12 || 12;
+    const hm = pad(hh) + ':' + pad(d.getMinutes());
+    const hmW = fade('hm', hm, s => text(s, 38, 90, 96, HOME_W, { tab: true }));
+    if (!S.hour24) label(L(pm ? 'pm' : 'am'), 38 + hmW + 10, 60, { a: .6 });
+    fade('sec', pad(d.getSeconds()), s => text(s, 38 + hmW + 10, 90, 20, 400, { a: .6, tab: true }));
+    const date = zh
+      ? `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日   星期${'日一二三四五六'[d.getDay()]}`
+      : `${DOW[d.getDay()]}  ·  ${pad(d.getDate())} ${MON[d.getMonth()]} ${d.getFullYear()}`;
+    fade('date', date, s => text(s, 41, 122, 20, 400, { a: .6, ls: zh ? .5 : 1.2 }));
+
+    // 右屏三列：室外天气 / 室内温度 / 室内湿度
+    const XW = 460, XT = 596, XH = 744, DV = 44;   // 三列起点与主数值字号（粗体实测宽度排布）
+    const w = WEATHER[S.weather];
+    weatherIcon(S.weather, XW + 9, 35, t, .36);
+    fade('wname', L('w_' + S.weather), s => label(s, XW + 24, 40));
+    fade('wt', `${w.t}°`, s => text(s, XW - 2, 95, DV, HOME_W, { tab: true }));
+    const items = [`${L('H')} ${w.hi}°  ${L('L')} ${w.lo}°`, `${L('rain')} ${w.rain}%`, `${L('wind')} ${w.wind} m/s`];
+    const idx = Math.floor((performance.now() - S.bootT) / 4000) % items.length;
+    fade('wrot', items[idx], s => label(s, XW, 124, { ls: S.lang === 'zh' ? 1 : 1.2 }));
+
+    label(L('temp'), XT, 40); label(L('hum'), XH, 40);
+    const tStr = S.sensorErr ? '--.-' : dispT().toFixed(1), hStr = S.sensorErr ? '--' : String(Math.round(dispH()));
+    fade('temp', tStr + '°', s => text(s, XT - 2, 95, DV, HOME_W, { tab: true }));
+    const hw = fade('hum', hStr, s => text(s, XH - 2, 95, DV, HOME_W, { tab: true }));
+    text('%', XH - 2 + hw + 3, 72, 20, 500, { a: .6 });
+
+    const st = comfort();
+    if (st) { dot(XT + 3, 119.5, pl.primary, t); fade('cf', L(st), s => label(s, XT + 14, 124)); }
+    else { dot(XT + 3, 119.5, ERR, t); label(L('sensorErr'), XT + 14, 124, { color: ERR, a: .9 }); }
+    // 断网图标放在左屏右上角，避开右屏标签行
+    if (S.offline) wifiOff(388, 26);
+  },
+
+  B(t) {
+    const { n, tv, hv } = curveData();
+    const reveal = ease((performance.now() - S.pageT0 - 150) / 1400);
+    const draw = (x0, x1, name, vals, unit, color, dec, minRange) => {
+      const cur = vals[n - 1]; let mn = Math.min(...vals), mx = Math.max(...vals);
+      const lw = label(name, x0, 30);
+      if (S.sensorErr) text('--', x0 + lw + 12, 30, 20, 400);
+      else text(cur.toFixed(dec) + unit, x0 + lw + 12, 30, 20, 400, { tab: true });
+      label(`${L('H')} ${mx.toFixed(dec)}${unit}    ${L('L')} ${mn.toFixed(dec)}${unit}`, x1, 30, { align: 'right', ls: 1 });
+      if (mx - mn < minRange) { const c = (mx + mn) / 2; mn = c - minRange / 2; mx = c + minRange / 2; }
+      const pd = (mx - mn) * .15; mn -= pd; mx += pd;
+      const top = 46, bot = 108;
+      const pts = vals.map((v, i) => [x0 + (i * 5 / 1440) * (x1 - x0), bot - (v - mn) / (mx - mn) * (bot - top)]);
+      const lastX = pts[pts.length - 1][0];
+      ctx.save(); ctx.beginPath(); ctx.rect(x0 - 4, 0, (lastX - x0) * reveal + 8, H); ctx.clip();
+      const path = () => {
+        ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length - 1; i++) {
+          const mx2 = (pts[i][0] + pts[i + 1][0]) / 2, my2 = (pts[i][1] + pts[i + 1][1]) / 2;
+          ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx2, my2);
+        }
+        const l = pts[pts.length - 1]; ctx.lineTo(l[0], l[1]);
+      };
+      if (pts.length > 1) {
+        path(); ctx.lineTo(lastX, bot + 6); ctx.lineTo(x0, bot + 6); ctx.closePath();
+        const g = ctx.createLinearGradient(0, top, 0, bot + 6);
+        g.addColorStop(0, rgba(color, .30 * LA)); g.addColorStop(1, rgba(color, 0));
+        ctx.fillStyle = g; ctx.fill();
+        path(); ctx.strokeStyle = rgba(color, .14 * LA); ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.stroke();
+        path(); ctx.strokeStyle = rgba(color, .95 * LA); ctx.lineWidth = 2; ctx.stroke();
+      }
+      ctx.restore();
+      if (reveal >= 1 && !S.sensorErr) { const l = pts[pts.length - 1]; dot(l[0], l[1], color, t * 1.4, 2.8); }
+      ['00', '06', '12', '18', '24'].forEach((s, i) => {
+        text(s, x0 + (x1 - x0) * i / 4, 131, 13, 400, { a: .35, align: i === 0 ? 'left' : i === 4 ? 'right' : 'center' });
+      });
+    };
+    scrim(214, 80, 230, 70, .32); scrim(642, 80, 230, 70, .32);
+    draw(32, 396, L('temp'), tv, '°', TEMP_C, 1, 3);
+    draw(460, 824, L('hum'), hv, '%', HUM_C, 0, 10);
+  },
+
+  C() { /* 纯艺术页：不显示任何文字 */ },
+
+  D() {
+    const d = nowDate(); const up = Math.floor((performance.now() - S.bootT) / 1000) + 3 * 86400 + 12 * 3600 + 5 * 60;
+    const ud = Math.floor(up / 86400), uh = pad(Math.floor(up % 86400 / 3600)), um = pad(Math.floor(up % 3600 / 60));
+    const upStr = S.lang === 'zh' ? `${ud} 天 ${uh} 小时 ${um} 分` : `${ud}d ${uh}h ${um}m`;
+    const err = { color: ERR, a: .95 };
+    const cells = [
+      ['DEVICE', S.deviceName], ['FIRMWARE', 'v1.0.0'], ['BUILD', '2026-11-30 15:30'],
+      ['MAC', 'A4:CF:12:9E:A1:B2'], ['IP', S.offline ? '--' : '192.168.1.23'], ['WI-FI', S.offline ? L('disconnected') : 'HomeNet  −52 dBm', S.offline ? err : null],
+      ['NTP', `${L('synced')} ${pad(d.getHours())}:02`], ['WEATHER', `${L('updated')} ${pad(d.getHours())}:00`], ['UPTIME', upStr],
+      ['SENSOR', S.sensorErr ? L('error') : L('ok'), S.sensorErr ? err : null], ['RADAR', `${L(S.sys)}  ·  ${S.presence === 'none' ? '--' : '1.2 m'}`], ['MEMORY', '182 KB  ·  7.1 MB'],
+    ];
+    const xs = [32, 222, 460, 650], ys = [30, 70, 110];
+    cells.forEach(([k, v, o], i) => {
+      const x = xs[Math.floor(i / 3)], y = ys[i % 3];
+      label(L(k), x, y, { a: .45 });
+      fade('e' + i, v, s => text(s, x, y + 19, 16, 400, Object.assign({ tab: true }, o || {})));
+    });
+  },
+
+  CFG(t, pl) {
+    scrim(214, 71, 240, 72, .45); scrim(642, 71, 240, 72, .45);
+    drawQR(ssidQR, 32, 16); drawQR(urlQR, 460, 16);
+    label(L('step1'), 166, 36, { color: pl.highlight, a: .85 });
+    text(AP_SSID, 166, 66, 20, 400);
+    label(L('password'), 166, 96);
+    text(AP_PASS.slice(0, 4) + ' ' + AP_PASS.slice(4), 166, 122, 20, 400, { tab: true, ls: 2 });
+
+    label(L('step2'), 594, 36, { color: pl.highlight, a: .85 });
+    text('http://192.168.4.1', 594, 66, 20, 400);
+    const st = L('cfg')[S.cfgStatus];
+    const c = S.cfgStatus === 5 ? ERR : S.cfgStatus === 4 ? pl.highlight : pl.primary;
+    dot(597, 91.5, c, t * (S.cfgStatus >= 1 && S.cfgStatus <= 3 ? 2.5 : 1));
+    fade('cfgst', st, s => label(s, 608, 96, { color: S.cfgStatus === 5 ? ERR : TEXT, a: S.cfgStatus === 5 ? .95 : .75 }));
+    label(L('exitHint'), 594, 122, { a: .35 });
+  },
+};
+
+/* ----- 二维码 ----- */
+function makeQR(content) {
+  const size = 110; const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d');
+  g.fillStyle = '#F2F2F5'; g.beginPath(); g.roundRect(0, 0, size, size, 10); g.fill();
+  g.fillStyle = '#0A0A0C';
+  if (window.qrcode) {
+    const q = qrcode(0, 'M'); q.addData(content); q.make();
+    const n = q.getModuleCount(); const cell = Math.floor((size - 16) / n); const off = Math.floor((size - cell * n) / 2);
+    for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) if (q.isDark(r, col)) g.fillRect(off + col * cell, off + r * cell, cell, cell);
+  } else {
+    g.font = '500 13px sans-serif'; g.textAlign = 'center'; g.fillText('QR', size / 2, size / 2 + 5);
+  }
+  return c;
+}
+let ssidQR, urlQR;
+function drawQR(img, x, y) { ctx.globalAlpha = LA; ctx.drawImage(img, x, y); ctx.globalAlpha = 1; }
+
+/* ======================= 状态机与交互 ======================= */
+function setPage(p) {
+  if (p === S.page) return;
+  S.prevPage = S.page; S.page = p; S.pageT0 = performance.now(); syncUI();
+}
+function setTheme(i) {
+  if (i === S.theme) return;
+  S.prevTheme = S.theme; S.theme = i; S.themeT0 = performance.now(); syncUI();
+}
+function key1() { if (S.page === 'CFG' || S.sys === 'SLEEP') return; setPage(PAGES[(PAGES.indexOf(S.page) + 1) % PAGES.length]); }
+function key2() { if (S.page === 'CFG' || S.sys === 'SLEEP') return; setTheme((S.theme + 1) % THEMES.length); }
+function wake() {
+  const now = performance.now();
+  if (S.sys === 'SLEEP' || S.sys === 'FADING') { S.wakeT0 = now; S.sys = 'WAKEUP'; S.sleepT0 = -1e9; }
+}
+function toggleConfig() {
+  if (S.page === 'CFG') { exitConfig(); return; }
+  wake(); S.cfgStatus = 0; S.cfgReturn = S.page; setPage('CFG');
+}
+function exitConfig() {
+  S.cfgTimers.forEach(clearTimeout); S.cfgTimers = [];
+  setPage(S.defaultPage);
+  if (S.presence === 'none') S.leaveAt = performance.now() + S.leaveDelay * 1000;
+}
+function setPresence(id) {
+  S.presence = id;
+  if (id === 'none') {
+    if (S.sys !== 'SLEEP' && S.sys !== 'FADING') { S.sys = 'LEAVING'; S.leaveAt = performance.now() + S.leaveDelay * 1000; }
+  } else {
+    wake();
+    if (S.sys !== 'WAKEUP') S.sys = id === 'still' ? 'IDLE' : 'ACTIVE';
+  }
+  syncUI();
+}
+function updateSystem(now) {
+  if (S.sys === 'WAKEUP' && now - S.wakeT0 > 700) S.sys = S.presence === 'none' ? 'LEAVING' : S.presence === 'still' ? 'IDLE' : 'ACTIVE';
+  if (S.sys === 'LEAVING' && S.page !== 'CFG' && now >= S.leaveAt) { S.sys = 'FADING'; S.sleepT0 = now; }
+  if (S.sys === 'FADING' && now - S.sleepT0 > 1100) S.sys = 'SLEEP';
+  // 亮度时间线：唤醒 500ms，文字延迟 200ms；熄灭文字先淡出、背光随后渐暗
+  let bl = 1, ta = 1;
+  if (S.sys === 'WAKEUP') { bl = ease((now - S.wakeT0) / 500); ta = ease((now - S.wakeT0 - 200) / 500); }
+  else if (S.sys === 'FADING') { const e = now - S.sleepT0; ta = 1 - ease(e / 450); bl = 1 - ease((e - 200) / 800); }
+  else if (S.sys === 'SLEEP') { bl = 0; ta = 0; }
+  return { bl, ta };
+}
+
+/* ======================= RGB565 量化 ======================= */
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + .5) / 16 - .5);
+function rgb565(mode) {
+  const img = ctx.getImageData(0, 0, W, H), d = img.data;
+  const dith = mode === 'dither';
+  for (let y = 0, k = 0; y < H; y++) for (let x = 0; x < W; x++, k += 4) {
+    const o = dith ? BAYER[((y & 3) << 2) | (x & 3)] : 0;
+    d[k] = Math.round(clamp(d[k] + o * 8.2, 0, 255) * 31 / 255) * 255 / 31;
+    d[k + 1] = Math.round(clamp(d[k + 1] + o * 4.1, 0, 255) * 63 / 255) * 255 / 63;
+    d[k + 2] = Math.round(clamp(d[k + 2] + o * 8.2, 0, 255) * 31 / 255) * 255 / 31;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+/* ======================= 主循环 ======================= */
+let lastFrame = 0, lastTick = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (now - lastFrame < 1000 / S.fps - 2) return;
+  lastFrame = now;
+  const dt = Math.min(.25, (now - lastTick) / 1000); lastTick = now;
+
+  // 动画参数平滑过渡（时间常数约 0.8s）
+  const tgt = S.sys === 'LEAVING' || S.sys === 'FADING' || S.sys === 'SLEEP' ? TARGETS.none : TARGETS[S.presence];
+  const kk = 1 - Math.exp(-dt / .8);
+  for (const k in P) P[k] += (tgt[k] - P[k]) * kk;
+  const pageSlow = S.page === 'D' ? .5 : 1;
+
+  const { bl, ta } = updateSystem(now);
+  const dimTarget = S.page === 'D' ? .4 : S.page === 'CFG' ? .5 : 0;
+  S.dim += (dimTarget - S.dim) * (1 - Math.exp(-dt / .3));
+
+  if (S.sys !== 'SLEEP') {
+    animT += dt * P.speed * S.animSpeed * pageSlow;
+    // 背景：主题切换 1000ms 交叉淡化
+    const tp = ease((now - S.themeT0) / 1000);
+    const cur = THEMES[S.theme];
+    const curG = bgLayers[S.theme].getContext('2d');
+    renderers[cur.id](curG, animT, pal(S.theme));
+    ctx.globalAlpha = 1; ctx.drawImage(bgLayers[S.theme], 0, 0);
+    if (tp < 1 && S.prevTheme !== null) {
+      const prev = THEMES[S.prevTheme];
+      renderers[prev.id](bgLayers[S.prevTheme].getContext('2d'), animT, pal(S.prevTheme));
+      ctx.globalAlpha = 1 - tp; ctx.drawImage(bgLayers[S.prevTheme], 0, 0); ctx.globalAlpha = 1;
+    }
+    if (S.dim > .01) { ctx.fillStyle = `rgba(0,0,0,${S.dim})`; ctx.fillRect(0, 0, W, H); }
+
+    // 前景：页面切换 600ms 交叉淡化 + 16px 位移
+    const pp = ease((now - S.pageT0) / 600); const pl = pal(S.theme);
+    if (pp < 1 && S.prevPage) {
+      ctx.save(); ctx.translate(-16 * pp, 0); LA = (1 - pp) * ta; pages[S.prevPage](animT, pl); ctx.restore();
+      ctx.save(); ctx.translate(16 * (1 - pp), 0); LA = pp * ta; pages[S.page](animT, pl); ctx.restore();
+    } else { LA = ta; pages[S.page](animT, pl); }
+    LA = 1;
+
+    // 背光与亮度
+    const lum = bl * (.35 + .65 * S.bright);
+    if (lum < .999) { ctx.fillStyle = `rgba(0,0,0,${1 - lum})`; ctx.fillRect(0, 0, W, H); }
+    if (S.rgb !== 'off') rgb565(S.rgb);
+  } else {
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  }
+
+  if (S.seam) { ctx.fillStyle = 'rgba(255,70,70,.22)'; ctx.fillRect(412, 0, 32, H); ctx.fillStyle = 'rgba(255,70,70,.6)'; ctx.fillRect(427.5, 0, 1, H); }
+
+  lcdA.drawImage(main, 0, 0, 428, H, 0, 0, 428, H);
+  lcdB.drawImage(main, 428, 0, 428, H, 0, 0, 428, H);
+  glowCtx.drawImage(main, 0, 0, W, H, 0, 0, 214, 36);
+  updateCaption(now);
+}
+
+/* ======================= 控制面板 ======================= */
+const $ = id => document.getElementById(id);
+function chip(textHtml, onClick) { const b = document.createElement('button'); b.className = 'chip'; b.innerHTML = textHtml; b.onclick = onClick; return b; }
+PAGES.forEach(p => { const b = chip(`${p} · ${PAGE_CN[p]}`, () => { if (S.page !== 'CFG') { wake(); setPage(p); } }); b.dataset.page = p; $('pageBtns').appendChild(b); });
+THEMES.forEach((t, i) => {
+  const s = document.createElement('div'); s.className = 'swatch'; s.title = `${t.name} · ${t.cn}`;
+  s.style.background = `radial-gradient(circle at 30% 30%, ${t.highlight} 0%, ${t.primary} 35%, ${t.secondary} 75%, ${t.base} 100%)`;
+  s.onclick = () => setTheme(i); s.dataset.theme = i; $('themeBtns').appendChild(s);
+});
+PRESENCE.forEach(p => { const b = chip(p.cn, () => setPresence(p.id)); b.dataset.presence = p.id; $('presenceBtns').appendChild(b); });
+
+function syncUI() {
+  document.querySelectorAll('[data-page]').forEach(b => b.classList.toggle('on', b.dataset.page === S.page));
+  document.querySelectorAll('[data-theme]').forEach(b => b.classList.toggle('on', +b.dataset.theme === S.theme));
+  document.querySelectorAll('[data-presence]').forEach(b => b.classList.toggle('on', b.dataset.presence === S.presence));
+  const t = THEMES[S.theme];
+  $('themeName').textContent = `${t.name} · ${t.cn}   主色 ${t.primary}  辅色 ${t.secondary}`;
+  document.documentElement.style.setProperty('--accent', t.primary);
+}
+function updateCaption(now) {
+  let st = S.sys;
+  if (S.sys === 'LEAVING' && S.page !== 'CFG') st += ` ${Math.max(0, Math.ceil((S.leaveAt - now) / 1000))}s`;
+  if (S.sys === 'SLEEP') st += ' · 背光关闭 · 渲染暂停';
+  $('caption').innerHTML = `PAGE <span>${S.page === 'CFG' ? 'CONFIG' : S.page}</span> · ${PAGE_CN[S.page]} &nbsp;&nbsp; THEME <span>${THEMES[S.theme].name}</span> &nbsp;&nbsp; STATE <span>${st}</span> &nbsp;&nbsp; <span>${S.fps}</span> FPS &nbsp;&nbsp; ${S.rgb === 'off' ? 'TRUE COLOR' : 'RGB565'} &nbsp;&nbsp; LANG <span>${S.lang.toUpperCase()}</span>`;
+}
+
+// 组合长按：按下两键（或长按按钮）3 秒触发；组合期间不触发单键短按
+let holdT0 = 0, holdFired = false, holdRaf = 0; const keys = { k1: false, k2: false }; let comboUsed = false;
+function holdStart() { holdT0 = performance.now(); holdFired = false; cancelAnimationFrame(holdRaf); holdTick(); }
+function holdTick() {
+  const p = clamp((performance.now() - holdT0) / 3000);
+  $('holdBtn').style.setProperty('--p', p);
+  if (p >= 1 && !holdFired) { holdFired = true; toggleConfig(); }
+  if (!holdFired) holdRaf = requestAnimationFrame(holdTick);
+}
+function holdEnd() { cancelAnimationFrame(holdRaf); $('holdBtn').style.setProperty('--p', 0); }
+$('holdBtn').addEventListener('pointerdown', holdStart);
+['pointerup', 'pointerleave', 'pointercancel'].forEach(e => $('holdBtn').addEventListener(e, holdEnd));
+$('key1').onclick = key1; $('key2').onclick = key2;
+addEventListener('keydown', e => {
+  if (e.repeat || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.key === '1') keys.k1 = true; else if (e.key === '2') keys.k2 = true; else return;
+  if (keys.k1 && keys.k2) { comboUsed = true; holdStart(); }
+});
+addEventListener('keyup', e => {
+  if (e.key !== '1' && e.key !== '2') return;
+  const other = e.key === '1' ? keys.k2 : keys.k1;
+  if (e.key === '1') keys.k1 = false; else keys.k2 = false;
+  if (comboUsed) { holdEnd(); if (!keys.k1 && !keys.k2) comboUsed = false; return; }
+  if (!other) (e.key === '1' ? key1 : key2)();
+});
+
+$('cfgRun').onclick = () => {
+  if (S.page !== 'CFG') return;
+  S.cfgTimers.forEach(clearTimeout); S.cfgTimers = []; S.cfgStatus = 0;
+  [[1500, 1], [3000, 2], [4200, 3], [6200, 4]].forEach(([ms, st]) => S.cfgTimers.push(setTimeout(() => S.cfgStatus = st, ms)));
+  S.cfgTimers.push(setTimeout(exitConfig, 9200));
+};
+$('cfgFail').onclick = () => { if (S.page !== 'CFG') return; S.cfgTimers.forEach(clearTimeout); S.cfgTimers = []; S.cfgStatus = 5; };
+
+const bindRange = (id, out, fn, fmt) => { const el = $(id); const u = () => { fn(+el.value); $(out).textContent = fmt(+el.value); }; el.oninput = u; u(); };
+bindRange('temp', 'tempOut', v => { S.temp = v; }, v => v.toFixed(1) + '°C');
+bindRange('hum', 'humOut', v => { S.hum = v; }, v => v + '%');
+bindRange('bright', 'brightOut', v => { S.bright = v / 100; }, v => v + '%');
+$('weather').onchange = e => S.weather = e.target.value;
+$('offline').onchange = e => S.offline = e.target.checked;
+$('sensorErr').onchange = e => S.sensorErr = e.target.checked;
+$('rgb').onchange = e => S.rgb = e.target.value;
+$('fps').onchange = e => S.fps = +e.target.value;
+$('speed').onchange = e => S.animSpeed = +e.target.value;
+$('clock').onchange = e => S.clock = e.target.value;
+$('leaveDelay').onchange = e => S.leaveDelay = +e.target.value;
+$('seam').onchange = e => S.seam = e.target.checked;
+$('font').onchange = e => loadFont(e.target.value);
+$('lang').onchange = e => setLang(e.target.value);
+function setLang(l) {
+  S.lang = l === 'en' ? 'en' : 'zh'; $('lang').value = S.lang;
+  for (const k in slotCache) delete slotCache[k];
+  postToWeb({ type: 'lang', lang: S.lang });
+}
+function postToWeb(msg) { try { $('webcfg').contentWindow.postMessage(Object.assign({ source: 'ambientflow-preview' }, msg), '*'); } catch (_) {} }
+
+/* ----- 与手机端 Web 配置页联动 ----- */
+const SPEED = { slow: '0.6', normal: '1', fast: '1.5' };
+function applyWebConfig(c) {
+  if (!c) return;
+  setLang(c.display.lang);
+  const ti = THEMES.findIndex(x => x.id === c.display.theme); if (ti >= 0) setTheme(ti);
+  S.bright = c.display.brightness / 100; $('bright').value = c.display.brightness; $('brightOut').textContent = c.display.brightness + '%';
+  S.animSpeed = +SPEED[c.display.animSpeed]; $('speed').value = SPEED[c.display.animSpeed];
+  S.defaultPage = c.display.defaultPage; S.hour24 = c.time.hour24;
+  S.leaveDelay = c.radar.leaveDelay;
+  const sel = $('leaveDelay');
+  if (![...sel.options].some(o => +o.value === S.leaveDelay)) sel.add(new Option(`${S.leaveDelay} 秒（Web 配置）`, S.leaveDelay));
+  sel.value = String(S.leaveDelay);
+  S.tOff = c.sensor.tempOffset; S.hOff = c.sensor.humOffset; S.deviceName = c.device.name;
+}
+addEventListener('message', e => {
+  const m = e.data; if (!m || m.source !== 'ambientflow-web') return;
+  if (m.type === 'hello') { if (S.page === 'CFG' && S.cfgStatus === 0) S.cfgStatus = 1; return; }
+  if (m.type === 'reset') { toggleConfigTo(true); return; }
+  if (m.type === 'reboot') { S.sys = 'WAKEUP'; S.wakeT0 = performance.now(); if (S.page === 'CFG') exitConfig(); return; }
+  if (m.type !== 'status') return;
+  if (S.page !== 'CFG') toggleConfigTo(true);
+  S.cfgTimers.forEach(clearTimeout); S.cfgTimers = [];
+  if (m.state === 'saving') S.cfgStatus = 2;
+  else if (m.state === 'connecting') S.cfgStatus = 3;
+  else if (m.state === 'failed') S.cfgStatus = 5;
+  else if (m.state === 'connected') { S.cfgStatus = 4; applyWebConfig(m.config); S.cfgTimers.push(setTimeout(exitConfig, 3000)); }
+});
+$('webcfg').addEventListener('load', () => postToWeb({ type: 'lang', lang: S.lang }));
+function toggleConfigTo(on) { if ((S.page === 'CFG') !== on) toggleConfig(); }
+$('scale').onchange = fitScale;
+
+function fitScale() {
+  const v = $('scale').value; const device = 856 + 6 + 20;
+  const s = v === 'fit' ? clamp((innerWidth - 80) / device, .6, 2.2) : +v;
+  document.documentElement.style.setProperty('--s', s.toFixed(3));
+  document.body.classList.toggle('pixelated', v !== 'fit');
+}
+addEventListener('resize', fitScale);
+
+async function loadFont(name) {
+  S.font = name; for (const k in slotCache) delete slotCache[k];
+  try {
+    await Promise.all(['200 96px', '300 48px', '600 96px', '600 48px', '700 96px', '700 48px', '700 44px', '400 20px', '400 16px', '500 13px', '500 14px'].map(f => document.fonts.load(`${f} "${name}"`)));
+    await Promise.all(['400 20px', '400 16px', '500 14px'].map(f => document.fonts.load(`${f} "Noto Sans SC"`, ZH_CHARS)));
+  } catch (_) {}
+  for (const k in slotCache) delete slotCache[k];
+}
+
+/* ======================= 启动 ======================= */
+(async () => {
+  // URL 参数便于直接打开指定画面，例如 ?page=B&theme=2&presence=moving&cfg=1
+  if (qs.get('theme')) S.theme = clamp(+qs.get('theme'), 0, THEMES.length - 1);
+  if (qs.get('page') && PAGES.includes(qs.get('page'))) S.page = qs.get('page');
+  if (qs.get('font')) { S.font = qs.get('font'); $('font').value = S.font; }
+  if (qs.get('clock')) { S.clock = qs.get('clock'); $('clock').value = S.clock; }
+  if (qs.get('weather')) { S.weather = qs.get('weather'); $('weather').value = S.weather; }
+  if (qs.get('rgb')) { S.rgb = qs.get('rgb'); $('rgb').value = S.rgb; }
+  if (qs.get('lang')) { S.lang = qs.get('lang') === 'en' ? 'en' : 'zh'; $('lang').value = S.lang; }
+  fitScale();
+  await loadFont(S.font);
+  ssidQR = makeQR(`WIFI:T:WPA;S:${AP_SSID};P:${AP_PASS};;`);
+  urlQR = makeQR('http://192.168.4.1');
+  S.pageT0 = performance.now() - 2000;
+  if (qs.get('presence')) setPresence(qs.get('presence'));
+  if (qs.get('cfg') === '1') { S.page = 'CFG'; S.prevPage = null; }
+  syncUI();
+  requestAnimationFrame(frame);
+})();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07080B">
+<title>流境 · 设备配置</title>
+<!--
+  流境（Ambient Flow）Web 配置页面
+  - 运行在设备配置模式的内置 HTTP Server 上，手机连接设备热点后访问 http://192.168.4.1
+  - 单文件、零外部依赖（配置模式下手机没有外网），固件中以 gzip 形式内置
+  - 接口约定见同目录《接口说明.md》
+  - 以 file:// 打开或 URL 带 ?mock=1 时使用演示模式，数据仅保存在浏览器
+-->
+<style>
+:root {
+  --bg: #07080B;
+  --card: rgba(255, 255, 255, .028);
+  --line: rgba(255, 255, 255, .07);
+  --line2: rgba(255, 255, 255, .13);
+  --text: #F2F2F5;
+  --dim: rgba(242, 242, 245, .62);
+  --faint: rgba(242, 242, 245, .36);
+  --err: #FF6B6B;
+  --ok: #5BE49B;
+  --accent-rgb: 47, 107, 255;
+  --accent2-rgb: 0, 194, 209;
+  --accent: rgb(var(--accent-rgb));
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { background: var(--bg); }
+body {
+  margin: 0; min-height: 100vh; color: var(--text);
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  background:
+    radial-gradient(120% 420px at 15% -80px, rgba(var(--accent-rgb), .22), transparent 70%),
+    radial-gradient(90% 360px at 100% -60px, rgba(var(--accent2-rgb), .12), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
+  transition: background .6s;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.wrap { max-width: 520px; margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) 16px 128px; }
+.embed .wrap { padding-top: 54px; }
+
+/* ---------- 顶部 ---------- */
+.top { display: flex; align-items: center; justify-content: space-between; padding: 8px 4px 22px; }
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.logo {
+  width: 40px; height: 40px; border-radius: 12px; flex: none; position: relative; overflow: hidden;
+  background: linear-gradient(135deg, rgb(var(--accent-rgb)), rgb(var(--accent2-rgb)));
+  box-shadow: 0 6px 22px rgba(var(--accent-rgb), .35);
+}
+.logo::after {
+  content: ""; position: absolute; left: 8px; right: 8px; top: 18px; height: 4px; border-radius: 2px;
+  background: rgba(255, 255, 255, .85); box-shadow: 0 -7px 0 -1px rgba(255,255,255,.35), 0 7px 0 -1px rgba(255,255,255,.35);
+}
+.name { font-size: 19px; font-weight: 600; letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub { font-size: 13px; color: var(--dim); }
+.demo {
+  margin: 0 4px 18px; padding: 10px 14px; border-radius: 12px; font-size: 12.5px; line-height: 1.6; color: var(--dim);
+  border: 1px dashed var(--line2); background: rgba(255,255,255,.02);
+}
+
+/* ---------- 卡片 ---------- */
+.card {
+  border: 1px solid var(--line); border-radius: 18px; background: var(--card);
+  padding: 18px 16px 16px; margin-bottom: 14px;
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+}
+.card h2 {
+  margin: 0 0 14px; font-size: 13px; font-weight: 600; letter-spacing: .06em; color: var(--dim);
+  display: flex; align-items: center; justify-content: space-between; min-height: 28px;
+}
+.field + .field, .field + .row2, .row2 + .field { margin-top: 16px; }
+.field > label, .row2 label { display: block; font-size: 13px; color: var(--dim); margin-bottom: 7px; }
+.field .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 7px; }
+.field .head label { margin: 0; font-size: 13px; color: var(--dim); }
+.field .head output { font-size: 14px; font-variant-numeric: tabular-nums; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.hint { font-size: 12px; color: var(--faint); margin-top: 6px; }
+.err { font-size: 12px; color: var(--err); margin-top: 6px; display: none; }
+.invalid .err { display: block; }
+.invalid input, .invalid select { border-color: rgba(255, 107, 107, .65) !important; }
+
+input[type=text], input[type=password], input[type=number], select {
+  width: 100%; height: 46px; padding: 0 14px; border-radius: 12px; outline: none;
+  border: 1px solid var(--line2); background: rgba(255, 255, 255, .035);
+  transition: border-color .2s, box-shadow .2s, background .2s; -webkit-appearance: none; appearance: none;
+}
+input:focus, select:focus { border-color: rgba(var(--accent-rgb), .8); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .18); background: rgba(255,255,255,.05); }
+input::placeholder { color: var(--faint); }
+input:disabled { opacity: .45; }
+select {
+  padding-right: 36px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--dim) 50%), linear-gradient(135deg, var(--dim) 50%, transparent 50%);
+  background-position: calc(100% - 19px) 21px, calc(100% - 14px) 21px; background-size: 5px 5px; background-repeat: no-repeat;
+}
+select option { background: #15161b; color: var(--text); }
+.pw { position: relative; }
+.pw input { padding-right: 48px; }
+.eye { position: absolute; right: 4px; top: 4px; width: 38px; height: 38px; border: 0; background: none; color: var(--dim); border-radius: 10px; }
+.eye svg { width: 20px; height: 20px; }
+
+/* 分段选择 */
+.seg { display: flex; padding: 3px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid var(--line); }
+.seg button {
+  flex: 1; height: 38px; border: 0; background: none; border-radius: 9px; font-size: 14px; color: var(--dim);
+  transition: background .25s, color .25s; white-space: nowrap; padding: 0 8px;
+}
+.seg button.on { background: rgba(255,255,255,.1); color: var(--text); box-shadow: 0 1px 0 rgba(255,255,255,.06) inset; }
+.seg.small { padding: 2px; border-radius: 10px; }
+.seg.small button { height: 30px; min-width: 42px; font-size: 13px; border-radius: 8px; }
+
+/* 滑块 */
+input[type=range] { width: 100%; height: 28px; background: none; -webkit-appearance: none; appearance: none; margin: 0; }
+input[type=range]::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 2px;
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), .95) var(--fill, 50%), rgba(255,255,255,.12) var(--fill, 50%));
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 50%;
+  background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.45);
+}
+input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255,255,255,.12); }
+input[type=range]::-moz-range-progress { height: 4px; border-radius: 2px; background: rgba(var(--accent-rgb), .95); }
+input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: #fff; }
+
+/* Wi-Fi 列表 */
+.ghost {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--line2); background: none; font-size: 13px; color: var(--dim); letter-spacing: 0;
+}
+.ghost svg { width: 14px; height: 14px; }
+.spin svg { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.list { border-radius: 14px; border: 1px solid var(--line); overflow: hidden; }
+.net {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 0 14px; height: 50px; border: 0;
+  background: none; text-align: left; border-top: 1px solid var(--line); transition: background .2s;
+}
+.net:first-child { border-top: 0; }
+.net:active { background: rgba(255,255,255,.04); }
+.net .ssid { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
+.net .meta { display: flex; align-items: center; gap: 8px; color: var(--faint); font-size: 12px; }
+.net .meta svg { width: 16px; height: 16px; }
+.net .check { width: 18px; height: 18px; flex: none; color: var(--accent); opacity: 0; }
+.net.on .check { opacity: 1; }
+.net.on .ssid { color: #fff; font-weight: 500; }
+.list .empty { padding: 18px 14px; font-size: 13px; color: var(--faint); text-align: center; }
+.link { border: 0; background: none; color: rgba(var(--accent-rgb), 1); font-size: 13px; padding: 12px 2px 0; filter: brightness(1.35); }
+
+/* 主题 */
+.themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.theme {
+  border: 1px solid var(--line); border-radius: 14px; padding: 6px 6px 8px; background: rgba(255,255,255,.02);
+  display: flex; flex-direction: column; align-items: center; gap: 7px; transition: border-color .25s, background .25s;
+}
+.theme i { display: block; width: 100%; aspect-ratio: 2 / 1; border-radius: 10px; }
+.theme span { font-size: 12px; color: var(--dim); white-space: nowrap; }
+.theme.on { border-color: rgba(255,255,255,.55); background: rgba(255,255,255,.05); }
+.theme.on span { color: var(--text); }
+
+/* 信息与操作 */
+.info { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; font-size: 14px; }
+.info dt { color: var(--dim); white-space: nowrap; }
+.info dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; word-break: break-all; }
+.info dd.bad { color: var(--err); }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.btn {
+  height: 46px; border-radius: 12px; border: 1px solid var(--line2); background: rgba(255,255,255,.04);
+  font-size: 15px; transition: background .2s, opacity .2s;
+}
+.btn:active { background: rgba(255,255,255,.08); }
+.btn.danger { color: var(--err); border-color: rgba(255,107,107,.35); }
+.btn.primary {
+  border: 0; color: #fff; font-weight: 600; letter-spacing: .02em;
+  background: linear-gradient(135deg, rgb(var(--accent-rgb)), rgb(var(--accent2-rgb)));
+  box-shadow: 0 10px 30px rgba(var(--accent-rgb), .35);
+}
+.btn:disabled { opacity: .5; }
+
+/* 底部保存栏 */
+.bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(7,8,11,0), rgba(7,8,11,.92) 30%);
+}
+.bar .in { max-width: 520px; margin: 0 auto; }
+.bar .btn { width: 100%; height: 52px; font-size: 16px; }
+.bar .hint { text-align: center; margin-top: 8px; }
+
+/* 弹层 */
+.mask {
+  position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.55);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  display: flex; align-items: flex-end; justify-content: center; opacity: 0; pointer-events: none; transition: opacity .3s;
+}
+.mask.show { opacity: 1; pointer-events: auto; }
+.sheet {
+  width: 100%; max-width: 520px; border-radius: 22px 22px 0 0; background: #111217; border: 1px solid var(--line);
+  padding: 24px 20px calc(20px + env(safe-area-inset-bottom)); transform: translateY(30px); transition: transform .35s cubic-bezier(.2,.8,.2,1);
+}
+.mask.show .sheet { transform: none; }
+.sheet h3 { margin: 0 0 6px; font-size: 18px; font-weight: 600; }
+.sheet p { margin: 0 0 18px; color: var(--dim); font-size: 14px; line-height: 1.7; }
+.steps { list-style: none; margin: 4px 0 22px; padding: 0; }
+.steps li { display: flex; align-items: center; gap: 12px; height: 40px; color: var(--faint); font-size: 15px; transition: color .3s; }
+.steps li.doing, .steps li.done { color: var(--text); }
+.steps li.fail { color: var(--err); }
+.steps .ic { width: 22px; height: 22px; flex: none; border-radius: 50%; border: 1.5px solid var(--line2); display: grid; place-items: center; }
+.steps .ic svg { width: 14px; height: 14px; display: none; }
+.steps li.doing .ic { border-color: rgba(var(--accent-rgb), .9); border-top-color: transparent; animation: spin .9s linear infinite; }
+.steps li.done .ic { border-color: var(--ok); background: rgba(91,228,155,.12); color: var(--ok); }
+.steps li.done .ic .i-ok { display: block; }
+.steps li.fail .ic { border-color: var(--err); background: rgba(255,107,107,.12); color: var(--err); }
+.steps li.fail .ic .i-x { display: block; }
+.sheet .btns { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+
+.toast {
+  position: fixed; left: 50%; bottom: calc(110px + env(safe-area-inset-bottom)); z-index: 30;
+  transform: translate(-50%, 12px); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none;
+  background: rgba(30,31,38,.96); border: 1px solid var(--line2); border-radius: 12px; padding: 10px 16px; font-size: 14px;
+  max-width: calc(100% - 32px); text-align: center;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="logo"></div>
+      <div style="min-width:0">
+        <div class="name" id="hdrName">AmbientFlow</div>
+        <div class="sub" data-i18n="subtitle"></div>
+      </div>
+    </div>
+    <div class="seg small" id="langTop" role="group" aria-label="Language">
+      <button type="button" data-v="zh">中</button><button type="button" data-v="en">EN</button>
+    </div>
+  </header>
+
+  <div class="demo" id="demo" hidden data-i18n="demo"></div>
+
+  <!-- Wi-Fi -->
+  <section class="card">
+    <h2><span>Wi-Fi</span>
+      <button type="button" class="ghost" id="scanBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        <span data-i18n="rescan"></span>
+      </button>
+    </h2>
+    <div class="list" id="netList"></div>
+    <button type="button" class="link" id="manualBtn"></button>
+    <div class="field" id="f-ssid" hidden style="margin-top:12px">
+      <label for="ssid" data-i18n="ssid"></label>
+      <input type="text" id="ssid" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="err"></div>
+    </div>
+    <div class="field" id="f-password">
+      <label for="password" data-i18n="password"></label>
+      <div class="pw">
+        <input type="password" id="password" maxlength="64" autocomplete="new-password" autocapitalize="off" spellcheck="false">
+        <button type="button" class="eye" id="eyeBtn" aria-label="show password">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+      <div class="hint" id="pwHint"></div>
+      <div class="err"></div>
+    </div>
+    <div class="hint" data-i18n="only24" style="margin-top:10px"></div>
+  </section>
+
+  <!-- 显示 -->
+  <section class="card">
+    <h2><span data-i18n="display"></span></h2>
+    <div class="field">
+      <label data-i18n="lang"></label>
+      <div class="seg" id="langCfg"><button type="button" data-v="zh">中文</button><button type="button" data-v="en">English</button></div>
+    </div>
+    <div class="field">
+      <label data-i18n="theme"></label>
+      <div class="themes" id="themes"></div>
+    </div>
+    <div class="field">
+      <div class="head"><label for="brightness" data-i18n="brightness"></label><output id="o-brightness"></output></div>
+      <input type="range" id="brightness" min="10" max="100" step="5">
+    </div>
+    <div class="field">
+      <label data-i18n="animSpeed"></label>
+      <div class="seg" id="animSpeed"><button type="button" data-v="slow" data-i18n="slow"></button><button type="button" data-v="normal" data-i18n="normal"></button><button type="button" data-v="fast" data-i18n="fast"></button></div>
+    </div>
+    <div class="field">
+      <label for="defaultPage" data-i18n="defaultPage"></label>
+      <select id="defaultPage"></select>
+    </div>
+  </section>
+
+  <!-- 时间 -->
+  <section class="card">
+    <h2><span data-i18n="time"></span></h2>
+    <div class="field">
+      <label for="tz" data-i18n="tz"></label>
+      <select id="tz"></select>
+    </div>
+    <div class="field" id="f-ntp">
+      <label for="ntp" data-i18n="ntp"></label>
+      <input type="text" id="ntp" maxlength="63" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="err"></div>
+    </div>
+    <div class="field">
+      <label data-i18n="hourFmt"></label>
+      <div class="seg" id="hour24"><button type="button" data-v="1" data-i18n="h24"></button><button type="button" data-v="0" data-i18n="h12"></button></div>
+    </div>
+  </section>
+
+  <!-- 天气 -->
+  <section class="card">
+    <h2><span data-i18n="weather"></span></h2>
+    <div class="field">
+      <label for="city" data-i18n="city"></label>
+      <input type="text" id="city" maxlength="48" autocomplete="off" data-i18n-ph="cityPh">
+    </div>
+    <div class="row2" id="f-latlon">
+      <div><label for="lat" data-i18n="lat"></label><input type="text" inputmode="decimal" id="lat" placeholder="31.23"></div>
+      <div><label for="lon" data-i18n="lon"></label><input type="text" inputmode="decimal" id="lon" placeholder="121.47"></div>
+    </div>
+    <div class="err" id="e-latlon"></div>
+    <div class="field">
+      <label for="apiKey">API Key</label>
+      <input type="password" id="apiKey" maxlength="96" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="hint" data-i18n="apiKeyHint"></div>
+    </div>
+    <div class="field">
+      <label data-i18n="interval"></label>
+      <div class="seg" id="interval"><button type="button" data-v="15"></button><button type="button" data-v="30"></button><button type="button" data-v="60"></button></div>
+    </div>
+  </section>
+
+  <!-- 人体感应 -->
+  <section class="card">
+    <h2><span data-i18n="radar"></span></h2>
+    <div class="field">
+      <div class="head"><label for="leaveDelay" data-i18n="leaveDelay"></label><output id="o-leaveDelay"></output></div>
+      <input type="range" id="leaveDelay" min="10" max="300" step="5">
+    </div>
+    <div class="field">
+      <label data-i18n="sensitivity"></label>
+      <div class="seg" id="sensitivity"><button type="button" data-v="low" data-i18n="low"></button><button type="button" data-v="medium" data-i18n="medium"></button><button type="button" data-v="high" data-i18n="high"></button></div>
+    </div>
+    <div class="field">
+      <label for="maxDistance" data-i18n="maxDistance"></label>
+      <select id="maxDistance"></select>
+    </div>
+  </section>
+
+  <!-- 温湿度校准 -->
+  <section class="card">
+    <h2><span data-i18n="sensor"></span></h2>
+    <div class="field">
+      <div class="head"><label for="tempOffset" data-i18n="tempOffset"></label><output id="o-tempOffset"></output></div>
+      <input type="range" id="tempOffset" min="-5" max="5" step="0.1">
+    </div>
+    <div class="field">
+      <div class="head"><label for="humOffset" data-i18n="humOffset"></label><output id="o-humOffset"></output></div>
+      <input type="range" id="humOffset" min="-10" max="10" step="1">
+      <div class="hint" data-i18n="sensorHint"></div>
+    </div>
+  </section>
+
+  <!-- 设备 -->
+  <section class="card">
+    <h2><span data-i18n="device"></span></h2>
+    <div class="field" id="f-name">
+      <label for="devName" data-i18n="deviceName"></label>
+      <input type="text" id="devName" maxlength="24" autocomplete="off">
+      <div class="err"></div>
+    </div>
+    <div class="field">
+      <dl class="info" id="info"></dl>
+    </div>
+    <div class="field">
+      <div class="actions">
+        <button type="button" class="btn" id="rebootBtn" data-i18n="reboot"></button>
+        <button type="button" class="btn danger" id="resetBtn" data-i18n="reset"></button>
+      </div>
+      <div class="hint" data-i18n="resetHint"></div>
+    </div>
+  </section>
+</div>
+
+<div class="bar"><div class="in">
+  <button type="button" class="btn primary" id="saveBtn" data-i18n="save"></button>
+  <div class="hint" data-i18n="saveHint"></div>
+</div></div>
+
+<!-- 保存进度 -->
+<div class="mask" id="progress">
+  <div class="sheet">
+    <h3 id="pgTitle"></h3>
+    <p id="pgMsg"></p>
+    <ul class="steps" id="steps">
+      <li data-step="saving"><span class="ic"><svg class="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><svg class="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span><span data-i18n="stSaving"></span></li>
+      <li data-step="connecting"><span class="ic"><svg class="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><svg class="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span><span data-i18n="stConnecting"></span></li>
+      <li data-step="connected"><span class="ic"><svg class="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><svg class="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span><span data-i18n="stDone"></span></li>
+    </ul>
+    <div class="btns" id="pgBtns"></div>
+  </div>
+</div>
+
+<!-- 二次确认 -->
+<div class="mask" id="confirm">
+  <div class="sheet">
+    <h3 id="cfTitle"></h3>
+    <p id="cfMsg"></p>
+    <div class="btns">
+      <button type="button" class="btn" id="cfNo" data-i18n="cancel"></button>
+      <button type="button" class="btn" id="cfYes" data-i18n="confirm"></button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ======================= 多语言 ======================= */
+const I18N = {
+  zh: {
+    subtitle: '设备配置',
+    demo: '演示模式：配置仅保存在当前浏览器，不会写入设备。密码填写 wrongpass 可模拟连接失败。',
+    rescan: '刷新', scanning: '正在扫描附近网络…', noNet: '未发现网络，请点击刷新重试',
+    manualOn: '手动输入网络名称', manualOff: '从列表中选择',
+    ssid: '网络名称（SSID）', password: '密码', pwPh: '请输入 Wi-Fi 密码',
+    pwSaved: '已保存密码，留空则保持不变', pwOpen: '开放网络，无需密码', pwHidden: '隐藏网络或开放网络可留空',
+    only24: '设备仅支持 2.4GHz Wi-Fi 网络', open: '开放', current: '当前',
+    display: '显示', lang: '语言', theme: '主题', brightness: '屏幕亮度', animSpeed: '动画速度',
+    slow: '慢', normal: '标准', fast: '快', defaultPage: '默认页面',
+    pageA: '环境主页', pageB: '当日曲线', pageC: '艺术展示', pageD: '设备信息',
+    time: '时间', tz: '时区', ntp: 'NTP 服务器', hourFmt: '时间格式', h24: '24 小时制', h12: '12 小时制',
+    weather: '天气', city: '城市', cityPh: '如：上海', lat: '纬度', lon: '经度',
+    apiKeyHint: '天气服务商需要时填写', apiKeySaved: '已保存，留空则保持不变', interval: '更新间隔', minutes: '{n} 分钟',
+    radar: '人体感应', leaveDelay: '无人熄屏延时', sensitivity: '运动灵敏度', low: '低', medium: '中', high: '高',
+    maxDistance: '最大检测距离', distDefault: '雷达默认', seconds: '{n} 秒',
+    sensor: '温湿度校准', tempOffset: '温度偏移', humOffset: '湿度偏移', sensorHint: '用于抵消设备自身发热带来的测量误差',
+    device: '设备', deviceName: '设备名称',
+    iFw: '固件版本', iBuild: '编译时间', iMac: 'MAC 地址', iIp: 'IP 地址', iWifi: 'Wi-Fi', iUptime: '运行时长',
+    iHeap: '剩余内存', iPsram: '剩余 PSRAM', iSensor: '温湿度传感器', iRadar: '雷达',
+    ok: '正常', bad: '异常', notConn: '未连接', uptime: '{d} 天 {h} 小时 {m} 分',
+    reboot: '重启设备', reset: '恢复出厂设置', resetHint: '恢复出厂设置会清空全部配置，设备重启后重新进入首次配置。',
+    save: '保存并连接', saveHint: '保存后设备将连接所选 Wi-Fi 并应用全部配置',
+    cancel: '取消', confirm: '确定',
+    cfRebootT: '重启设备', cfRebootM: '设备将立即重启，当前未保存的修改会丢失。',
+    cfResetT: '恢复出厂设置', cfResetM: '所有配置（包括 Wi-Fi）将被清空，此操作无法撤销。',
+    rebooting: '设备正在重启…', resetting: '已恢复出厂设置，设备正在重启…',
+    stSaving: '保存配置', stConnecting: '连接 Wi-Fi', stDone: '完成',
+    pgTitle: '正在应用配置', pgMsg: '请保持手机连接在设备热点上。',
+    okTitle: '配置成功', okMsg: '设备已连接「{ssid}」，IP 地址 {ip}。设备将在 3 秒后退出配置模式，手机会自动断开设备热点。',
+    failTitle: '连接失败', failAuth: '密码错误，请检查后重试。', failNotFound: '未找到该网络，请确认设备附近有此 2.4GHz 网络。',
+    failTimeout: '连接超时，请重试。', failUnknown: '连接失败，请重试。',
+    back: '返回修改', done: '完成',
+    eRequired: '此项必填', eNoNet: '请先在上方列表中选择 Wi-Fi 网络', eSsidLen: '网络名称不能超过 32 字节', ePwLen: '密码长度应为 8～64 位', ePwReq: '请输入密码',
+    eNtp: '请输入有效的服务器地址', eLatLon: '请同时填写纬度（-90～90）和经度（-180～180），或都不填', eName: '名称长度为 1～24 个字符',
+    eForm: '请检查标红的配置项', eNet: '无法连接设备，请确认手机仍连接在设备热点上',
+  },
+  en: {
+    subtitle: 'Device Setup',
+    demo: 'Demo mode: settings are stored in this browser only. Use the password "wrongpass" to simulate a failed connection.',
+    rescan: 'Refresh', scanning: 'Scanning nearby networks…', noNet: 'No networks found. Tap Refresh to retry.',
+    manualOn: 'Enter network name manually', manualOff: 'Choose from list',
+    ssid: 'Network name (SSID)', password: 'Password', pwPh: 'Wi-Fi password',
+    pwSaved: 'Password saved. Leave blank to keep it.', pwOpen: 'Open network, no password needed', pwHidden: 'Leave blank for open networks',
+    only24: 'Only 2.4 GHz Wi-Fi networks are supported', open: 'Open', current: 'Current',
+    display: 'Display', lang: 'Language', theme: 'Theme', brightness: 'Brightness', animSpeed: 'Animation speed',
+    slow: 'Slow', normal: 'Normal', fast: 'Fast', defaultPage: 'Default page',
+    pageA: 'Home', pageB: 'Today\u2019s chart', pageC: 'Art', pageD: 'Device info',
+    time: 'Time', tz: 'Time zone', ntp: 'NTP server', hourFmt: 'Time format', h24: '24-hour', h12: '12-hour',
+    weather: 'Weather', city: 'City', cityPh: 'e.g. Shanghai', lat: 'Latitude', lon: 'Longitude',
+    apiKeyHint: 'Required by some weather providers', apiKeySaved: 'Saved. Leave blank to keep it.', interval: 'Update interval', minutes: '{n} min',
+    radar: 'Presence', leaveDelay: 'Screen-off delay', sensitivity: 'Motion sensitivity', low: 'Low', medium: 'Medium', high: 'High',
+    maxDistance: 'Max detection distance', distDefault: 'Radar default', seconds: '{n} s',
+    sensor: 'Sensor calibration', tempOffset: 'Temperature offset', humOffset: 'Humidity offset', sensorHint: 'Compensates for heat generated by the device itself',
+    device: 'Device', deviceName: 'Device name',
+    iFw: 'Firmware', iBuild: 'Build time', iMac: 'MAC address', iIp: 'IP address', iWifi: 'Wi-Fi', iUptime: 'Uptime',
+    iHeap: 'Free RAM', iPsram: 'Free PSRAM', iSensor: 'Temp / humidity sensor', iRadar: 'Radar',
+    ok: 'OK', bad: 'Error', notConn: 'Not connected', uptime: '{d}d {h}h {m}m',
+    reboot: 'Restart', reset: 'Factory reset', resetHint: 'Factory reset clears all settings. The device restarts into first-time setup.',
+    save: 'Save & Connect', saveHint: 'The device will join the selected Wi-Fi and apply all settings',
+    cancel: 'Cancel', confirm: 'Confirm',
+    cfRebootT: 'Restart device', cfRebootM: 'The device restarts now. Unsaved changes will be lost.',
+    cfResetT: 'Factory reset', cfResetM: 'All settings, including Wi-Fi, will be erased. This cannot be undone.',
+    rebooting: 'Restarting…', resetting: 'Settings erased. Restarting…',
+    stSaving: 'Save settings', stConnecting: 'Connect to Wi-Fi', stDone: 'Done',
+    pgTitle: 'Applying settings', pgMsg: 'Keep your phone connected to the device hotspot.',
+    okTitle: 'All set', okMsg: 'Connected to "{ssid}" with IP {ip}. The device leaves setup mode in 3 seconds and your phone will disconnect from its hotspot.',
+    failTitle: 'Connection failed', failAuth: 'Wrong password. Please check and try again.', failNotFound: 'Network not found. Make sure this 2.4 GHz network is in range.',
+    failTimeout: 'Connection timed out. Please try again.', failUnknown: 'Connection failed. Please try again.',
+    back: 'Edit settings', done: 'Done',
+    eRequired: 'Required', eNoNet: 'Please choose a Wi-Fi network above', eSsidLen: 'Network name must be at most 32 bytes', ePwLen: 'Password must be 8–64 characters', ePwReq: 'Please enter the password',
+    eNtp: 'Enter a valid server address', eLatLon: 'Enter both latitude (-90 to 90) and longitude (-180 to 180), or leave both blank', eName: 'Name must be 1–24 characters',
+    eForm: 'Please fix the highlighted fields', eNet: 'Cannot reach the device. Make sure your phone is still on its hotspot.',
+  },
+};
+let lang = 'zh';
+const t = (k, vars) => {
+  let s = (I18N[lang] && I18N[lang][k]) || I18N.zh[k] || k;
+  if (vars) for (const v in vars) s = s.replace('{' + v + '}', vars[v]);
+  return s;
+};
+
+/* ======================= 静态数据 ======================= */
+const THEMES = [
+  { id: 'fluid',    name: 'Fluid',    zh: '深海流体', base: '#05070D', p: '#2F6BFF', s: '#00C2D1', h: '#9FD8FF' },
+  { id: 'aurora',   name: 'Aurora',   zh: '极光',     base: '#04080A', p: '#19E3A6', s: '#7B5CFF', h: '#C8FFF0' },
+  { id: 'particle', name: 'Particle', zh: '香槟金',   base: '#0A0806', p: '#E8B86A', s: '#FF8A5B', h: '#FFF1D6' },
+  { id: 'wave',     name: 'Wave',     zh: '暮色波浪', base: '#080611', p: '#FF7A59', s: '#8A5CFF', h: '#FFD9C9' },
+  { id: 'nebula',   name: 'Nebula',   zh: '星云',     base: '#06040C', p: '#A35CFF', s: '#FF4FD8', h: '#E9D9FF' },
+  { id: 'blossom',  name: 'Blossom',  zh: '少女粉',   base: '#0C0609', p: '#F4A6C6', s: '#FFC1B0', h: '#FFE6EF' },
+];
+// [IANA 名称, POSIX TZ（设备 configTzTime 直接使用）, 中文名, 英文名, 偏移]
+const TZS = [
+  ['Asia/Shanghai', 'CST-8', '中国标准时间（北京）', 'China Standard Time (Beijing)', 'UTC+8'],
+  ['Asia/Hong_Kong', 'HKT-8', '香港', 'Hong Kong', 'UTC+8'],
+  ['Asia/Taipei', 'CST-8', '台北', 'Taipei', 'UTC+8'],
+  ['Asia/Singapore', '<+08>-8', '新加坡', 'Singapore', 'UTC+8'],
+  ['Asia/Tokyo', 'JST-9', '东京', 'Tokyo', 'UTC+9'],
+  ['Asia/Seoul', 'KST-9', '首尔', 'Seoul', 'UTC+9'],
+  ['Asia/Bangkok', '<+07>-7', '曼谷', 'Bangkok', 'UTC+7'],
+  ['Asia/Kolkata', 'IST-5:30', '印度', 'India', 'UTC+5:30'],
+  ['Asia/Dubai', '<+04>-4', '迪拜', 'Dubai', 'UTC+4'],
+  ['Europe/Moscow', 'MSK-3', '莫斯科', 'Moscow', 'UTC+3'],
+  ['Europe/Berlin', 'CET-1CEST,M3.5.0,M10.5.0/3', '柏林 / 巴黎', 'Berlin / Paris', 'UTC+1'],
+  ['Europe/London', 'GMT0BST,M3.5.0/1,M10.5.0', '伦敦', 'London', 'UTC+0'],
+  ['UTC', 'UTC0', '协调世界时', 'Coordinated Universal Time', 'UTC+0'],
+  ['America/New_York', 'EST5EDT,M3.2.0,M11.1.0', '纽约', 'New York', 'UTC-5'],
+  ['America/Chicago', 'CST6CDT,M3.2.0,M11.1.0', '芝加哥', 'Chicago', 'UTC-6'],
+  ['America/Denver', 'MST7MDT,M3.2.0,M11.1.0', '丹佛', 'Denver', 'UTC-7'],
+  ['America/Los_Angeles', 'PST8PDT,M3.2.0,M11.1.0', '洛杉矶', 'Los Angeles', 'UTC-8'],
+  ['Australia/Sydney', 'AEST-10AEDT,M10.1.0,M3.1.0/3', '悉尼', 'Sydney', 'UTC+10'],
+];
+const DISTANCES = [0, 1, 1.5, 2, 2.5, 3, 4, 5];
+const DEFAULTS = {
+  version: 1,
+  wifi: { ssid: '', hasPassword: false },
+  time: { tzId: 'Asia/Shanghai', tz: 'CST-8', ntp: 'ntp.aliyun.com', hour24: true },
+  weather: { city: '', lat: null, lon: null, hasApiKey: false, interval: 30 },
+  display: { lang: 'zh', theme: 'fluid', brightness: 80, animSpeed: 'normal', defaultPage: 'A' },
+  radar: { leaveDelay: 20, sensitivity: 'medium', maxDistance: 0 },
+  sensor: { tempOffset: 0, humOffset: 0 },
+  device: { name: 'AmbientFlow' },
+};
+const clone = o => JSON.parse(JSON.stringify(o));
+
+/* ======================= 接口层 ======================= */
+const params = new URLSearchParams(location.search);
+const MOCK = location.protocol === 'file:' || params.has('mock');
+const EMBED = window.parent !== window;
+
+async function request(path, body) {
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const res = await fetch(path, body === undefined
+      ? { signal: ctl.signal, cache: 'no-store' }
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok && !data.errors) throw new Error('HTTP ' + res.status);
+    return data;
+  } finally { clearTimeout(timer); }
+}
+const realApi = {
+  getConfig: () => request('/api/config'),
+  saveConfig: cfg => request('/api/config', cfg),
+  scan: () => request('/api/scan'),
+  status: () => request('/api/status'),
+  info: () => request('/api/info'),
+  reboot: () => request('/api/reboot', {}),
+  reset: () => request('/api/factory-reset', {}),
+};
+
+// 演示模式：模拟设备接口，配置保存在 localStorage
+const mockApi = (() => {
+  const KEY = 'ambientflow.mock.config';
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const load = () => { try { return Object.assign(clone(DEFAULTS), JSON.parse(localStorage.getItem(KEY) || 'null') || {}); } catch (_) { return clone(DEFAULTS); } };
+  const store = c => { try { localStorage.setItem(KEY, JSON.stringify(c)); } catch (_) {} };
+  let cfg = load(), job = null, scanT = 0;
+  const NETS = [
+    { ssid: 'HomeNet', rssi: -46, secure: true }, { ssid: 'Xiaomi_1F3A', rssi: -58, secure: true },
+    { ssid: 'TP-LINK_8A2C', rssi: -64, secure: true }, { ssid: 'ChinaNet-Guest', rssi: -71, secure: false },
+    { ssid: 'Office-2.4G', rssi: -79, secure: true }, { ssid: 'CMCC-7HQe', rssi: -86, secure: true },
+  ];
+  const boot = Date.now() - (3 * 86400 + 12 * 3600 + 5 * 60) * 1000;
+  return {
+    async getConfig() { await wait(250); return clone(cfg); },
+    async saveConfig(body) {
+      await wait(300);
+      const next = clone(body); const pw = next.wifi.password; delete next.wifi.password;
+      const key = next.weather.apiKey; delete next.weather.apiKey;
+      next.wifi.hasPassword = pw === undefined ? cfg.wifi.hasPassword && next.wifi.ssid === cfg.wifi.ssid : pw.length > 0;
+      next.weather.hasApiKey = key === undefined ? cfg.weather.hasApiKey : key.length > 0;
+      const net = NETS.find(n => n.ssid === next.wifi.ssid);
+      const fail = pw === 'wrongpass' ? 'auth' : !net && next.wifi.ssid !== cfg.wifi.ssid ? 'not_found' : null;
+      job = { t0: Date.now(), fail, ssid: next.wifi.ssid, next };
+      return { ok: true };
+    },
+    async status() {
+      await wait(120);
+      if (!job) return { state: 'idle' };
+      const e = Date.now() - job.t0;
+      if (e < 900) return { state: 'saving' };
+      if (e < 3200) return { state: 'connecting', ssid: job.ssid };
+      if (job.fail) return { state: 'failed', reason: job.fail };
+      if (cfg !== job.next) { cfg = job.next; store(cfg); }
+      return { state: 'connected', ssid: job.ssid, ip: '192.168.1.23' };
+    },
+    async scan() {
+      if (!scanT) scanT = Date.now();
+      await wait(400);
+      if (Date.now() - scanT < 1300) return { scanning: true };
+      scanT = 0;
+      return { networks: NETS.map(n => Object.assign({}, n, { rssi: n.rssi + Math.round(Math.random() * 6 - 3) })) };
+    },
+    async info() {
+      await wait(200);
+      const connected = !!cfg.wifi.ssid;
+      return {
+        name: cfg.device.name, firmware: 'v1.0.0', build: '2026-11-30 15:30', mac: 'A4:CF:12:9E:A1:B2',
+        ip: connected ? '192.168.1.23' : '', ssid: connected ? cfg.wifi.ssid : '', rssi: connected ? -52 : 0,
+        uptime: Math.floor((Date.now() - boot) / 1000), freeHeap: 186368, freePsram: 7444480, sensorOk: true, radarOk: true,
+      };
+    },
+    async reboot() { await wait(400); return { ok: true }; },
+    async reset() { await wait(400); cfg = clone(DEFAULTS); store(cfg); return { ok: true }; },
+  };
+})();
+const api = MOCK ? mockApi : realApi;
+
+/* ======================= 页面状态 ======================= */
+const $ = id => document.getElementById(id);
+const S = {
+  cfg: clone(DEFAULTS), ssid: '', secure: true, manual: false, pwTouched: false,
+  networks: [], scanning: false, info: null, theme: 'fluid',
+};
+const seg = {};                                     // 分段控件当前值
+
+function notifyParent(msg) { if (EMBED) try { parent.postMessage(Object.assign({ source: 'ambientflow-web' }, msg), '*'); } catch (_) {} }
+
+/* ----- 通用控件 ----- */
+function bindSeg(id, onChange) {
+  const el = $(id);
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    setSeg(id, b.dataset.v); onChange && onChange(b.dataset.v);
+  });
+}
+function setSeg(id, v) {
+  seg[id] = String(v);
+  $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === String(v)));
+}
+function fillRange(el) { const p = (el.value - el.min) / (el.max - el.min) * 100; el.style.setProperty('--fill', p + '%'); }
+const RANGE_FMT = {
+  brightness: v => v + '%',
+  leaveDelay: v => t('seconds', { n: v }),
+  tempOffset: v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + ' °C',
+  humOffset: v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + ' %RH',
+};
+function updateRange(id) { const el = $(id); fillRange(el); $('o-' + id).textContent = RANGE_FMT[id](+el.value); }
+function toast(msg) {
+  const el = $('toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2600);
+}
+function setErr(fieldId, msg) {
+  const f = $(fieldId); if (!f) return;
+  f.classList.toggle('invalid', !!msg);
+  const e = f.querySelector('.err'); if (e) e.textContent = msg || '';
+}
+function hexRgb(h) { return [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16)).join(', '); }
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+/* ----- 语言 ----- */
+function setLang(l) {
+  lang = l === 'en' ? 'en' : 'zh';
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  document.title = (lang === 'zh' ? '流境 · ' : 'Ambient Flow · ') + t('subtitle');
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+  setSeg('langTop', lang); setSeg('langCfg', lang);
+  $('interval').querySelectorAll('button').forEach(b => { b.textContent = t('minutes', { n: b.dataset.v }); });
+  renderSelects(); renderThemes(); renderNets(); renderInfo(); updatePwHint();
+  $('manualBtn').textContent = S.manual ? t('manualOff') : t('manualOn');
+  ['brightness', 'leaveDelay', 'tempOffset', 'humOffset'].forEach(updateRange);
+  $('apiKey').placeholder = S.cfg.weather.hasApiKey ? t('apiKeySaved') : '';
+}
+
+function renderSelects() {
+  const tz = $('tz'), cur = tz.value || S.cfg.time.tzId;
+  tz.innerHTML = TZS.map(z => `<option value="${z[0]}">${z[4]} · ${escapeHtml(lang === 'zh' ? z[2] : z[3])}</option>`).join('');
+  tz.value = cur;
+  const dp = $('defaultPage'), curP = dp.value || S.cfg.display.defaultPage;
+  dp.innerHTML = 'ABCD'.split('').map(p => `<option value="${p}">${p} · ${escapeHtml(t('page' + p))}</option>`).join('');
+  dp.value = curP;
+  const md = $('maxDistance'), curD = md.value !== '' ? md.value : String(S.cfg.radar.maxDistance);
+  md.innerHTML = DISTANCES.map(d => `<option value="${d}">${d === 0 ? escapeHtml(t('distDefault')) : d.toFixed(1) + ' m'}</option>`).join('');
+  md.value = curD;
+}
+
+/* ----- 主题 ----- */
+function renderThemes() {
+  $('themes').innerHTML = THEMES.map(th => `
+    <button type="button" class="theme${th.id === S.theme ? ' on' : ''}" data-id="${th.id}" aria-label="${th.name}">
+      <i style="background:radial-gradient(circle at 30% 28%, ${th.h} 0%, ${th.p} 30%, ${th.s} 70%, ${th.base} 100%)"></i>
+      <span>${lang === 'zh' ? th.zh : th.name}</span>
+    </button>`).join('');
+}
+function setTheme(id) {
+  const th = THEMES.find(x => x.id === id) || THEMES[0];
+  S.theme = th.id;
+  document.documentElement.style.setProperty('--accent-rgb', hexRgb(th.p));
+  document.documentElement.style.setProperty('--accent2-rgb', hexRgb(th.s));
+  document.querySelector('meta[name=theme-color]').content = th.base;
+  $('themes').querySelectorAll('.theme').forEach(b => b.classList.toggle('on', b.dataset.id === th.id));
+  ['brightness', 'leaveDelay', 'tempOffset', 'humOffset'].forEach(id => fillRange($(id)));
+}
+
+/* ----- Wi-Fi ----- */
+const ICON_LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+const ICON_CHECK = '<svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+function bars(rssi) {
+  const n = rssi > -55 ? 4 : rssi > -65 ? 3 : rssi > -75 ? 2 : 1;
+  return '<svg viewBox="0 0 16 16">' + [0, 1, 2, 3].map(i =>
+    `<rect x="${1 + i * 4}" y="${12 - i * 3.3}" width="2.6" height="${3 + i * 3.3}" rx="1" fill="currentColor" opacity="${i < n ? 1 : .25}"/>`).join('') + '</svg>';
+}
+function renderNets() {
+  const list = $('netList');
+  if (S.scanning && !S.networks.length) { list.innerHTML = `<div class="empty">${t('scanning')}</div>`; return; }
+  if (!S.networks.length) { list.innerHTML = `<div class="empty">${t('noNet')}</div>`; return; }
+  list.innerHTML = S.networks.map((n, i) => `
+    <button type="button" class="net${!S.manual && n.ssid === S.ssid ? ' on' : ''}" data-i="${i}" role="radio" aria-checked="${n.ssid === S.ssid}">
+      ${ICON_CHECK}
+      <span class="ssid">${escapeHtml(n.ssid)}</span>
+      <span class="meta">${n.ssid === S.cfg.wifi.ssid ? escapeHtml(t('current')) : ''}${n.secure ? ICON_LOCK : escapeHtml(t('open'))}${bars(n.rssi)}</span>
+    </button>`).join('');
+}
+function selectNet(n) {
+  if (n.ssid !== S.ssid) { $('password').value = ''; S.pwTouched = false; }
+  S.ssid = n.ssid; S.secure = n.secure; S.manual = false;
+  $('f-ssid').hidden = true; $('manualBtn').textContent = t('manualOn');
+  setErr('f-ssid', ''); setErr('f-password', '');
+  renderNets(); updatePwHint();
+}
+function updatePwHint() {
+  const pw = $('password'); const hint = $('pwHint');
+  const saved = S.ssid && S.ssid === S.cfg.wifi.ssid && S.cfg.wifi.hasPassword;
+  if (!S.manual && !S.secure) { pw.disabled = true; pw.value = ''; pw.placeholder = ''; hint.textContent = t('pwOpen'); return; }
+  pw.disabled = false;
+  pw.placeholder = saved ? t('pwSaved') : t('pwPh');
+  hint.textContent = S.manual ? t('pwHidden') : '';
+}
+async function scan() {
+  if (S.scanning) return;
+  S.scanning = true; $('scanBtn').classList.add('spin'); renderNets();
+  try {
+    for (let i = 0; i < 15; i++) {
+      const r = await api.scan();
+      if (r && Array.isArray(r.networks)) {
+        const seen = new Map();
+        r.networks.filter(n => n.ssid).forEach(n => { const o = seen.get(n.ssid); if (!o || o.rssi < n.rssi) seen.set(n.ssid, n); });
+        S.networks = [...seen.values()].sort((a, b) => b.rssi - a.rssi);
+        break;
+      }
+      await new Promise(r2 => setTimeout(r2, 1000));
+    }
+    const cur = S.networks.find(n => n.ssid === S.ssid);
+    if (cur) S.secure = cur.secure;
+    else if (S.ssid) { S.manual = true; $('f-ssid').hidden = false; $('ssid').value = S.ssid; $('manualBtn').textContent = t('manualOff'); }
+  } catch (_) { toast(t('eNet')); }
+  S.scanning = false; $('scanBtn').classList.remove('spin'); renderNets(); updatePwHint();
+}
+
+/* ----- 设备信息 ----- */
+function renderInfo() {
+  const i = S.info; if (!i) { $('info').innerHTML = ''; return; }
+  const kb = b => (b / 1024).toFixed(0) + ' KB', mb = b => (b / 1048576).toFixed(1) + ' MB';
+  const up = i.uptime | 0;
+  const rows = [
+    ['iFw', i.firmware], ['iBuild', i.build], ['iMac', i.mac],
+    ['iWifi', i.ssid ? `${i.ssid} · ${i.rssi} dBm` : t('notConn'), !i.ssid],
+    ['iIp', i.ip || '—'],
+    ['iUptime', t('uptime', { d: Math.floor(up / 86400), h: Math.floor(up % 86400 / 3600), m: Math.floor(up % 3600 / 60) })],
+    ['iHeap', kb(i.freeHeap)], ['iPsram', mb(i.freePsram)],
+    ['iSensor', i.sensorOk ? t('ok') : t('bad'), !i.sensorOk], ['iRadar', i.radarOk ? t('ok') : t('bad'), !i.radarOk],
+  ];
+  $('info').innerHTML = rows.map(([k, v, bad]) => `<dt>${t(k)}</dt><dd${bad ? ' class="bad"' : ''}>${escapeHtml(v)}</dd>`).join('');
+}
+async function loadInfo() { try { S.info = await api.info(); renderInfo(); } catch (_) {} }
+
+/* ----- 表单读写 ----- */
+function fillForm(c) {
+  S.cfg = c; S.ssid = c.wifi.ssid || ''; S.pwTouched = false; $('password').value = '';
+  $('hdrName').textContent = c.device.name || 'AmbientFlow';
+  $('tz').value = c.time.tzId; $('ntp').value = c.time.ntp; setSeg('hour24', c.time.hour24 ? '1' : '0');
+  $('city').value = c.weather.city || '';
+  $('lat').value = c.weather.lat ?? ''; $('lon').value = c.weather.lon ?? '';
+  $('apiKey').value = ''; setSeg('interval', c.weather.interval);
+  $('brightness').value = c.display.brightness; setSeg('animSpeed', c.display.animSpeed);
+  if (!'ABCD'.includes(c.display.defaultPage)) c.display.defaultPage = 'A';
+  $('defaultPage').value = c.display.defaultPage; setTheme(c.display.theme);
+  $('leaveDelay').value = c.radar.leaveDelay; setSeg('sensitivity', c.radar.sensitivity);
+  $('maxDistance').value = String(c.radar.maxDistance);
+  $('tempOffset').value = c.sensor.tempOffset; $('humOffset').value = c.sensor.humOffset;
+  $('devName').value = c.device.name;
+  setLang(c.display.lang);
+}
+const byteLen = s => new TextEncoder().encode(s).length;
+function collect() {
+  const errors = {};
+  const ssid = S.manual ? $('ssid').value.trim() : S.ssid;
+  if (!ssid && S.manual) errors['f-ssid'] = t('eRequired');
+  else if (byteLen(ssid) > 32) errors['f-ssid'] = t('eSsidLen');
+  const pw = $('password').value;
+  const wifi = { ssid };
+  const savedSame = ssid === S.cfg.wifi.ssid && S.cfg.wifi.hasPassword;
+  if (S.manual || S.secure) {
+    if (pw) { if (pw.length < 8 || pw.length > 64) errors['f-password'] = t('ePwLen'); else wifi.password = pw; }
+    else if (!savedSame) { if (!S.manual && S.secure) errors['f-password'] = t('ePwReq'); else wifi.password = ''; }
+  } else wifi.password = '';
+  if (!ssid && !S.manual) errors['f-password'] = t('eNoNet');
+
+  const ntp = $('ntp').value.trim();
+  if (!/^[A-Za-z0-9]([A-Za-z0-9.-]{0,61}[A-Za-z0-9])?$/.test(ntp)) errors['f-ntp'] = t('eNtp');
+  const latS = $('lat').value.trim(), lonS = $('lon').value.trim();
+  let lat = null, lon = null;
+  if (latS || lonS) {
+    lat = Number(latS); lon = Number(lonS);
+    if (!latS || !lonS || !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) errors['f-latlon'] = t('eLatLon');
+  }
+  const name = $('devName').value.trim();
+  if (!name || name.length > 24) errors['f-name'] = t('eName');
+
+  const tz = TZS.find(z => z[0] === $('tz').value) || TZS[0];
+  const apiKey = $('apiKey').value.trim();
+  const cfg = {
+    version: 1,
+    wifi,
+    time: { tzId: tz[0], tz: tz[1], ntp, hour24: seg.hour24 === '1' },
+    weather: { city: $('city').value.trim(), lat, lon, interval: +seg.interval },
+    display: { lang, theme: S.theme, brightness: +$('brightness').value, animSpeed: seg.animSpeed, defaultPage: $('defaultPage').value },
+    radar: { leaveDelay: +$('leaveDelay').value, sensitivity: seg.sensitivity, maxDistance: +$('maxDistance').value },
+    sensor: { tempOffset: Math.round(+$('tempOffset').value * 10) / 10, humOffset: +$('humOffset').value },
+    device: { name },
+  };
+  if (apiKey) cfg.weather.apiKey = apiKey;
+  return { cfg, errors };
+}
+function showErrors(errors) {
+  ['f-ssid', 'f-password', 'f-ntp', 'f-name'].forEach(id => setErr(id, errors[id]));
+  const ll = errors['f-latlon']; $('f-latlon').classList.toggle('invalid', !!ll);
+  $('e-latlon').textContent = ll || ''; $('e-latlon').style.display = ll ? 'block' : 'none';
+  const first = Object.keys(errors)[0];
+  if (first) { $(first).scrollIntoView({ behavior: 'smooth', block: 'center' }); toast(t('eForm')); }
+  return !first;
+}
+
+/* ----- 保存流程 ----- */
+const STEP_ORDER = ['saving', 'connecting', 'connected'];
+function setSteps(state, failed) {
+  const idx = STEP_ORDER.indexOf(state);
+  $('steps').querySelectorAll('li').forEach((li, i) => {
+    li.className = failed && i === idx ? 'fail' : i < idx || (state === 'connected' && i === idx) ? 'done' : i === idx ? 'doing' : '';
+  });
+}
+function progressButtons(list) {
+  $('pgBtns').innerHTML = '';
+  list.forEach(([label, cls, fn]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + cls; b.textContent = label; b.onclick = fn; $('pgBtns').appendChild(b); });
+}
+const closeProgress = () => $('progress').classList.remove('show');
+async function save() {
+  const { cfg, errors } = collect();
+  if (!showErrors(errors)) return;
+  $('saveBtn').disabled = true;
+  $('pgTitle').textContent = t('pgTitle'); $('pgMsg').textContent = t('pgMsg');
+  progressButtons([]); setSteps('saving'); $('progress').classList.add('show');
+  notifyParent({ type: 'status', state: 'saving' });
+  try {
+    const r = await api.saveConfig(cfg);
+    if (r && r.ok === false) {
+      closeProgress();
+      const map = { 'wifi.ssid': 'f-ssid', 'wifi.password': 'f-password', 'time.ntp': 'f-ntp', 'weather.lat': 'f-latlon', 'weather.lon': 'f-latlon', 'device.name': 'f-name' };
+      const errs = {}; Object.keys(r.errors || {}).forEach(k => { if (map[k]) errs[map[k]] = r.errors[k]; });
+      showErrors(Object.keys(errs).length ? errs : { 'f-name': t('eForm') });
+      return;
+    }
+    const t0 = Date.now(); let last = '';
+    for (;;) {
+      await new Promise(res => setTimeout(res, 700));
+      let s;
+      try { s = await api.status(); } catch (_) { if (Date.now() - t0 > 30000) s = { state: 'failed', reason: 'timeout' }; else continue; }
+      if (Date.now() - t0 > 30000 && s.state !== 'connected' && s.state !== 'failed') s = { state: 'failed', reason: 'timeout' };
+      if (s.state !== last) {
+        last = s.state;
+        notifyParent({ type: 'status', state: s.state, reason: s.reason, config: s.state === 'connected' ? cfg : undefined });
+      }
+      if (s.state === 'saving' || s.state === 'connecting' || s.state === 'idle') { setSteps(s.state === 'idle' ? 'saving' : s.state); continue; }
+      if (s.state === 'connected') {
+        setSteps('connected');
+        $('pgTitle').textContent = t('okTitle');
+        $('pgMsg').textContent = t('okMsg', { ssid: s.ssid || cfg.wifi.ssid, ip: s.ip || '—' });
+        progressButtons([[t('done'), 'primary', closeProgress]]);
+        S.cfg = Object.assign(clone(cfg), { wifi: { ssid: cfg.wifi.ssid, hasPassword: S.cfg.wifi.hasPassword || !!cfg.wifi.password } });
+        $('hdrName').textContent = cfg.device.name; $('password').value = ''; S.pwTouched = false;
+        updatePwHint(); renderNets(); loadInfo();
+      } else {
+        setSteps('connecting', true);
+        $('pgTitle').textContent = t('failTitle');
+        $('pgMsg').textContent = t({ auth: 'failAuth', not_found: 'failNotFound', timeout: 'failTimeout' }[s.reason] || 'failUnknown');
+        progressButtons([[t('back'), '', () => { closeProgress(); if (s.reason === 'auth') { setErr('f-password', t('failAuth')); $('password').focus(); } }]]);
+      }
+      break;
+    }
+  } catch (_) {
+    closeProgress(); toast(t('eNet'));
+  } finally { $('saveBtn').disabled = false; }
+}
+
+/* ----- 二次确认 ----- */
+function confirmBox(title, msg, danger) {
+  return new Promise(resolve => {
+    $('cfTitle').textContent = title; $('cfMsg').textContent = msg;
+    $('cfYes').className = 'btn ' + (danger ? 'danger' : 'primary');
+    const done = v => { $('confirm').classList.remove('show'); $('cfYes').onclick = $('cfNo').onclick = null; resolve(v); };
+    $('cfYes').onclick = () => done(true); $('cfNo').onclick = () => done(false);
+    $('confirm').classList.add('show');
+  });
+}
+
+/* ======================= 事件绑定 ======================= */
+bindSeg('langTop', setLang); bindSeg('langCfg', setLang);
+bindSeg('hour24'); bindSeg('interval'); bindSeg('animSpeed'); bindSeg('sensitivity');
+['brightness', 'leaveDelay', 'tempOffset', 'humOffset'].forEach(id => $(id).addEventListener('input', () => updateRange(id)));
+$('themes').addEventListener('click', e => { const b = e.target.closest('.theme'); if (b) setTheme(b.dataset.id); });
+$('netList').addEventListener('click', e => { const b = e.target.closest('.net'); if (b) selectNet(S.networks[+b.dataset.i]); });
+$('scanBtn').onclick = scan;
+$('manualBtn').onclick = () => {
+  S.manual = !S.manual; $('f-ssid').hidden = !S.manual;
+  $('manualBtn').textContent = S.manual ? t('manualOff') : t('manualOn');
+  if (S.manual) { $('ssid').value = ''; S.secure = true; $('ssid').focus(); }
+  else { const n = S.networks.find(x => x.ssid === S.ssid); S.secure = n ? n.secure : true; }
+  setErr('f-ssid', ''); renderNets(); updatePwHint();
+};
+$('password').addEventListener('input', () => { S.pwTouched = true; setErr('f-password', ''); });
+$('ssid').addEventListener('input', () => setErr('f-ssid', ''));
+$('ntp').addEventListener('input', () => setErr('f-ntp', ''));
+$('devName').addEventListener('input', () => { setErr('f-name', ''); $('hdrName').textContent = $('devName').value.trim() || 'AmbientFlow'; });
+$('eyeBtn').onclick = () => { const p = $('password'); p.type = p.type === 'password' ? 'text' : 'password'; };
+$('saveBtn').onclick = save;
+$('rebootBtn').onclick = async () => {
+  if (!await confirmBox(t('cfRebootT'), t('cfRebootM'), false)) return;
+  try { await api.reboot(); toast(t('rebooting')); notifyParent({ type: 'reboot' }); } catch (_) { toast(t('eNet')); }
+};
+$('resetBtn').onclick = async () => {
+  if (!await confirmBox(t('cfResetT'), t('cfResetM'), true)) return;
+  try {
+    await api.reset(); toast(t('resetting')); notifyParent({ type: 'reset' });
+    if (MOCK) { fillForm(await api.getConfig()); loadInfo(); scan(); }
+  } catch (_) { toast(t('eNet')); }
+};
+// 嵌入预览页时，接收设备预览发来的语言同步
+addEventListener('message', e => {
+  const m = e.data; if (!m || m.source !== 'ambientflow-preview') return;
+  if (m.type === 'lang') setLang(m.lang);
+});
+
+/* ======================= 启动 ======================= */
+(async () => {
+  $('demo').hidden = !MOCK;
+  if (params.has('embed')) document.body.classList.add('embed');
+  setLang('zh'); setTheme('fluid');
+  try { fillForm(Object.assign(clone(DEFAULTS), await api.getConfig())); }
+  catch (_) { fillForm(clone(DEFAULTS)); toast(t('eNet')); }
+  notifyParent({ type: 'hello' });
+  scan(); loadInfo();
+})();
+})();
+</script>
+</body>
+</html>

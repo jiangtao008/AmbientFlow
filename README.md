@@ -13,6 +13,13 @@
 - **Web 固件升级（OTA）**：配置模式下上传固件，双 OTA 分区，新固件 30 秒内异常复位会自动回滚。
 - **中英双语**：默认中文，可在 Web 页面切换，即时生效。
 
+## 在线演示
+
+- [UI 效果预览](https://jiangtao008.github.io/AmbientFlow/design/ui_preview.html)：在浏览器中查看 856 × 142 双屏界面和 6 个主题动画。
+- [Web 配置页演示](https://jiangtao008.github.io/AmbientFlow/web/index.html?mock=1)：使用内置模拟数据，不连接设备。
+
+> 预览页的字体从 Google Fonts 加载，网络无法访问时会退回系统字体，不影响动画演示。
+
 ## 硬件
 
 | 部件 | 型号 | 接口 |

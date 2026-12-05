@@ -7,6 +7,7 @@
 #include "ui/UIManager.h"
 #include <math.h>
 #include <time.h>
+#include <esp_heap_caps.h>
 #include "anim/AnimationManager.h"
 #include "anim/Palette.h"
 #include "display/DisplayManager.h"
@@ -85,6 +86,10 @@ void UIManager::init() {
     m_cfg = ConfigManager::instance().get();
     I18n::setLang(m_cfg.lang);
     build();
+    log_i("[dbg] ui built, heap=%u large=%u hwm=%u",
+          (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+          (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+          (unsigned)uxTaskGetStackHighWaterMark(nullptr));
 
     m_rs.page = m_rs.prevPage = m_page = m_cfg.defaultPage;
     m_rs.theme = m_rs.prevTheme = m_cfg.theme;

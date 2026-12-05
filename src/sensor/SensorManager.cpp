@@ -1,11 +1,12 @@
 /**
  * @file SensorManager.cpp
- * @brief DHT20 驱动与采集任务
+ * @brief SHT40 驱动与采集任务
  * @author Ambient Flow
  * @date 2026-11-30
  *
- * 协议（DHT20 数据手册）：上电 100ms 后读状态字，(status & 0x18) != 0x18 时初始化 0x1B/0x1C/0x1E 寄存器；
- * 测量命令 0xAC 0x33 0x00，等待 80ms 后读 7 字节：状态、湿度 20bit、温度 20bit、CRC8（多项式 0x31，初值 0xFF）。
+ * 协议（SHT40 数据手册）：I2C 地址 0x44；软复位 0x94；单次高精度测量命令 0xFD，
+ * 等待约 10ms 后读 6 字节：温度 2B + CRC8 + 湿度 2B + CRC8（多项式 0x31，初值 0xFF）。
+ * 温度 T = -45 + 175 * S_T / 65535；湿度 RH = -6 + 125 * S_RH / 65535（截到 0~100）。
  */
 #include "sensor/SensorManager.h"
 #include <Wire.h>
@@ -19,45 +20,17 @@
 namespace af {
 
 namespace {
-constexpr uint8_t kAddr = 0x38;
+constexpr uint8_t kAddr = 0x44;        // SHT40 默认 I2C 地址（ADDR 接地；接 VDD 时为 0x45）
 constexpr int kFailThreshold = 3;       // 连续失败次数达到后标记异常
 constexpr float kMaxJump = 5.0f;        // 相邻采样温度跳变上限
 
-uint8_t crc8(const uint8_t *d, int n) {
+uint8_t crc8(const uint8_t *d, int n) {   // SHT40：多项式 0x31，初值 0xFF
     uint8_t crc = 0xFF;
     for (int i = 0; i < n; ++i) {
         crc ^= d[i];
         for (int b = 0; b < 8; ++b) crc = (crc & 0x80) ? uint8_t((crc << 1) ^ 0x31) : uint8_t(crc << 1);
     }
     return crc;
-}
-
-bool readStatus(uint8_t &st) {
-    Wire.beginTransmission(kAddr);
-    Wire.write(0x71);
-    if (Wire.endTransmission() != 0) return false;
-    if (Wire.requestFrom(kAddr, uint8_t(1)) != 1) return false;
-    st = Wire.read();
-    return true;
-}
-
-void resetRegister(uint8_t reg) {
-    Wire.beginTransmission(kAddr);
-    Wire.write(reg);
-    Wire.write(0x00);
-    Wire.write(0x00);
-    Wire.endTransmission();
-    delay(5);
-    uint8_t v[3] = {0};
-    if (Wire.requestFrom(kAddr, uint8_t(3)) == 3) {
-        for (auto &b : v) b = Wire.read();
-    }
-    delay(10);
-    Wire.beginTransmission(kAddr);
-    Wire.write(uint8_t(0xB0 | reg));
-    Wire.write(v[1]);
-    Wire.write(v[2]);
-    Wire.endTransmission();
 }
 }  // namespace
 
@@ -71,43 +44,36 @@ void SensorManager::begin() {
     Wire.setTimeOut(50);
     delay(100);
     m_chipReady = initChip();
-    if (!m_chipReady) log_w("[sensor] DHT20 not responding");
+    if (!m_chipReady) log_w("[sensor] SHT40 not responding");
 }
 
 bool SensorManager::initChip() {
-    uint8_t st = 0;
-    if (!readStatus(st)) return false;
-    if ((st & 0x18) != 0x18) {
-        resetRegister(0x1B);
-        resetRegister(0x1C);
-        resetRegister(0x1E);
-        delay(10);
-    }
-    return true;
+    // SHT40 无需寄存器初始化，软复位确认在线即可；复位后需约 1ms 恢复
+    Wire.beginTransmission(kAddr);
+    Wire.write(0x94);
+    const bool ack = (Wire.endTransmission() == 0);
+    if (ack) delay(1);
+    return ack;
 }
 
 bool SensorManager::readRaw(float &temp, float &hum) {
     Wire.beginTransmission(kAddr);
-    Wire.write(0xAC);
-    Wire.write(0x33);
-    Wire.write(0x00);
+    Wire.write(0xFD);                      // 高精度单次测量（温 + 湿）
     if (Wire.endTransmission() != 0) return false;
-    vTaskDelay(pdMS_TO_TICKS(80));
+    vTaskDelay(pdMS_TO_TICKS(10));         // 高精度典型 8.2ms，留余量
 
-    uint8_t d[7];
-    for (int retry = 0; retry < 3; ++retry) {
-        if (Wire.requestFrom(kAddr, uint8_t(7)) != 7) return false;
-        for (auto &b : d) b = Wire.read();
-        if (!(d[0] & 0x80)) break;           // 忙位清零 = 测量完成
-        vTaskDelay(pdMS_TO_TICKS(20));
-    }
-    if (d[0] & 0x80) return false;
-    if (crc8(d, 6) != d[6]) return false;
+    uint8_t d[6];
+    if (Wire.requestFrom(kAddr, uint8_t(6)) != 6) return false;
+    for (auto &b : d) b = Wire.read();
+    if (crc8(d, 2) != d[2]) return false;      // 温度 CRC
+    if (crc8(d + 3, 2) != d[5]) return false;  // 湿度 CRC
 
-    const uint32_t rawH = (uint32_t(d[1]) << 12) | (uint32_t(d[2]) << 4) | (d[3] >> 4);
-    const uint32_t rawT = (uint32_t(d[3] & 0x0F) << 16) | (uint32_t(d[4]) << 8) | d[5];
-    hum = rawH * 100.0f / 1048576.0f;
-    temp = rawT * 200.0f / 1048576.0f - 50.0f;
+    const uint16_t rawT = (uint16_t(d[0]) << 8) | d[1];
+    const uint16_t rawH = (uint16_t(d[3]) << 8) | d[4];
+    temp = -45.0f + 175.0f * rawT / 65535.0f;
+    hum = -6.0f + 125.0f * rawH / 65535.0f;
+    if (hum > 100.0f) hum = 100.0f;
+    else if (hum < 0.0f) hum = 0.0f;
     return true;
 }
 
@@ -142,7 +108,7 @@ void SensorManager::sampleOnce() {
         snap.lastOkMs = millis();
     } else {
         if (++m_failCount >= kFailThreshold) {
-            if (!snap.error) log_w("[sensor] DHT20 error");
+            if (!snap.error) log_w("[sensor] SHT40 error");
             snap.error = true;
             m_chipReady = false;     // 下次重新初始化
         }

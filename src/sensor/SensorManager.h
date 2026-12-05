@@ -1,6 +1,6 @@
 /**
  * @file SensorManager.h
- * @brief DHT20 温湿度采集：I2C 驱动、CRC 校验、异常过滤、偏移补偿（需求 2.3）
+ * @brief SHT40 温湿度采集：I2C 驱动、CRC 校验、异常过滤、偏移补偿（需求 2.3）
  * @author Ambient Flow
  * @date 2026-11-30
  */

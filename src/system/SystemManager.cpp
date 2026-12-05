@@ -63,7 +63,7 @@ DeviceInfo SystemManager::deviceInfo() {
 void SystemManager::begin() {
     m_keys[0].pin = PIN_KEY1;
     m_keys[1].pin = PIN_KEY2;
-    for (auto &k : m_keys) pinMode(k.pin, INPUT_PULLUP);
+    for (auto &k : m_keys) pinMode(k.pin, INPUT);   // 外部下拉，按下为高电平
     m_stateAt = millis();
 }
 
@@ -95,7 +95,7 @@ void SystemManager::scanKeys(uint32_t now) {
     bool released[2] = {false, false};
     for (int i = 0; i < 2; ++i) {
         Key &k = m_keys[i];
-        const bool raw = digitalRead(k.pin) == LOW;
+        const bool raw = digitalRead(k.pin) == HIGH;
         if (raw != k.raw) {
             k.raw = raw;
             k.changedAt = now;

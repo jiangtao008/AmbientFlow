@@ -59,7 +59,8 @@ private:
     uint8_t *m_lvBuf = nullptr;
 
     // DMA 发送缓冲：按顺序轮转，信号量记录空闲数量
-    static constexpr int kTxSlots = 4;
+    // 每块与 LVGL 缓冲同尺寸（kCanvasW * kLvglBufLines * 2），2 块即可安全流水
+    static constexpr int kTxSlots = 2;
     uint16_t *m_tx[kTxSlots] = {nullptr};
     int m_txNext = 0;
     SemaphoreHandle_t m_txFree = nullptr;

@@ -15,8 +15,11 @@ namespace af {
 
 namespace {
 constexpr spi_host_device_t kHost = SPI2_HOST;
-constexpr int kTxSlotPixels = kPanelW * kLvglBufLines;
-constexpr int kPwmBits = 12;
+// 发送缓冲必须能装下“单个面板在一次 flush 里的最大数据量”。LVGL 局部刷新时，
+// 越窄的失效区域会切成越高的条带（max_row = buf_size / stride(w)），
+// 单面板最多是整块 LVGL 缓冲（kCanvasW * kLvglBufLines 像素），而不是全宽时的 kPanelW * kLvglBufLines。
+constexpr int kTxSlotPixels = kCanvasW * kLvglBufLines;
+constexpr int kPwmBits = 10;   // ESP32-S3 LEDC 用 XTAL 40MHz，12bit 上限仅 ~9.8kHz，10bit 才能达到 19kHz
 constexpr int kPwmMax = (1 << kPwmBits) - 1;
 constexpr int kPwmFreq = 19000;
 
@@ -79,6 +82,12 @@ bool DisplayManager::begin() {
             log_e("[display] panel io %d init failed", i);
             return false;
         }
+    }
+
+    for (int i = 0; i < 2; ++i) {
+        const uint32_t *w = reinterpret_cast<const uint32_t *>(m_panels[i].io);
+        log_i("[dbg] io%d=%p w=%08x %08x %08x %08x", i, m_panels[i].io,
+              (unsigned)w[0], (unsigned)w[1], (unsigned)w[2], (unsigned)w[3]);
     }
 
     // 共用 RES：一次硬件复位两块屏
@@ -163,6 +172,19 @@ void DisplayManager::flushCb(lv_display_t *disp, const lv_area_t *area, uint8_t 
     auto *self = static_cast<DisplayManager *>(lv_display_get_user_data(disp));
     const int srcW = lv_area_get_width(area);
     const uint16_t *src = reinterpret_cast<const uint16_t *>(px);
+
+    static int dbgN = 0;
+    if (dbgN < 4) {
+        const uint32_t *w0 = reinterpret_cast<const uint32_t *>(self->m_panels[0].io);
+        const uint32_t *w1 = reinterpret_cast<const uint32_t *>(self->m_panels[1].io);
+        log_w("[dbg] flush%d area(%d,%d)-(%d,%d) px=%p io0=%p[%08x %08x %08x] io1=%p[%08x %08x %08x] heap=%u large=%u hwm=%u",
+              dbgN++, (int)area->x1, (int)area->y1, (int)area->x2, (int)area->y2, px,
+              self->m_panels[0].io, (unsigned)w0[0], (unsigned)w0[1], (unsigned)w0[2],
+              self->m_panels[1].io, (unsigned)w1[0], (unsigned)w1[1], (unsigned)w1[2],
+              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+              (unsigned)uxTaskGetStackHighWaterMark(nullptr));
+    }
 
     for (int i = 0; i < 2; ++i) {
         const int px0 = i * kPanelW;

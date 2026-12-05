@@ -18,7 +18,7 @@ constexpr int PIN_LCD_B_CS = 14;   // 右屏
 constexpr int PIN_LCD_A_BL = 15;   // 左屏背光 PWM
 constexpr int PIN_LCD_B_BL = 16;   // 右屏背光 PWM
 
-// ---------- DHT20（I2C0） ----------
+// ---------- SHT40（I2C0） ----------
 constexpr int PIN_I2C_SDA = 4;
 constexpr int PIN_I2C_SCL = 5;
 
@@ -26,6 +26,6 @@ constexpr int PIN_I2C_SCL = 5;
 constexpr int PIN_RADAR_RX = 17;   // ESP32 RX <- 雷达 TX
 constexpr int PIN_RADAR_TX = 18;   // ESP32 TX -> 雷达 RX
 
-// ---------- 按键（低电平有效，内部上拉） ----------
+// ---------- 按键（高电平有效，外部下拉） ----------
 constexpr int PIN_KEY1 = 1;
 constexpr int PIN_KEY2 = 2;

@@ -8,7 +8,7 @@
  * 1. 二进制上报帧：F4 F3 F2 F1 | 长度(2B LE) | 数据 | F8 F7 F6 F5，数据区为 HLK LD2410 系列格式
  *    （类型、0xAA、目标状态、运动距离/能量、静止距离/能量、探测距离 ... 0x55 0x00）。
  * 2. ASCII 上报：`distance:NNN\r\n`（厘米）/ `ON` / `OFF`。此模式没有能量数据，运动能量由距离变化速度估算。
- * 波特率先用 115200，连续无有效数据时在 115200 / 256000 之间切换重试。
+ * 波特率固定 115200（模块实测默认值）。
  */
 #pragma once
 #include <Arduino.h>
@@ -24,6 +24,7 @@ public:
 private:
     RadarManager() = default;
     void openUart();
+    void sendEndConfig();
     void sendCommand(uint16_t cmd, const uint8_t *value, uint8_t len);
     void feed(uint8_t b);
     void parseBinary(const uint8_t *d, int len);
@@ -37,6 +38,11 @@ private:
     bool     m_inBinary = false;
     char     m_line[32];
     int      m_lineLen = 0;
+
+    // 命令应答帧（FD FC FB FA ... 04 03 02 01）解析，用于确认模块收到我们的指令
+    uint8_t  m_ack[48];
+    int      m_ackLen = 0;
+    bool     m_inAck = false;
 
     // 状态
     uint32_t m_baud = 115200;
@@ -61,6 +67,13 @@ private:
     int      m_trendHead = 0;
     int      m_trendCount = 0;
     int8_t   m_trend = 0;
+
+    // 调试：每次 openUart 后先只听 2 秒（不发任何指令，排除自家 TX 串扰），记录原始字节
+    //（rx=0 无字节 -> 接线/供电；乱码 -> 线路质量；干净帧但 ok 仍 false -> 格式解析）
+    uint8_t  m_dbg[64];
+    int      m_dbgN = 0;
+    uint32_t m_dbgUntil = 0;   // 记录窗口截止时间（millis），0 表示窗口已结束
+    bool     m_rescueSent = false;  // 是否已发过「结束配置」救援指令（只发一次）
 };
 
 }  // namespace af

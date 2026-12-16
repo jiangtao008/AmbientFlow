@@ -15,8 +15,9 @@ namespace af {
 namespace {
 HardwareSerial &uart() { return Serial1; }
 
-constexpr uint32_t kNoDataReopenMs = 5000;   // 无有效数据多久后重开串口 / 切换波特率
+constexpr uint32_t kNoDataReopenMs = 5000;   // 无有效数据多久后重开串口
 constexpr uint32_t kOkTimeoutMs = 3000;      // 多久无数据视为通信异常
+constexpr uint32_t kListenMs = 2000;         // 开串口后先只听多久（不发指令）
 constexpr uint32_t kTrendWindowMs = 2000;
 constexpr float kTrendSlope = 0.15f;         // m/s，超过视为靠近/远离
 
@@ -44,14 +45,17 @@ void RadarManager::openUart() {
     m_len = 0;
     m_lineLen = 0;
     m_inBinary = false;
-    // 尝试开启工程模式（输出能量信息）：使能配置 -> 开启工程模式 -> 结束配置。模块不支持时忽略。
-    const uint8_t enable[2] = {0x01, 0x00};
-    sendCommand(0x00FF, enable, 2);
-    delay(50);
-    sendCommand(0x0062, nullptr, 0);
-    delay(50);
+    m_inAck = false;
+    m_ackLen = 0;
+    m_dbgN = 0;
+    m_dbgUntil = millis() + kListenMs;   // 先只听 2 秒：不发送任何指令，收到的字节只可能来自雷达
+    log_i("[radar] uart open @%u (listen only)", (unsigned)m_baud);
+}
+
+// 结束配置命令：部分模块被上一次固件留在配置模式时不会主动上报，发一次让它回到正常上报模式
+void RadarManager::sendEndConfig() {
     sendCommand(0x00FE, nullptr, 0);
-    log_i("[radar] uart open @%u", (unsigned)m_baud);
+    log_i("[radar] end-config command sent @%u", (unsigned)m_baud);
 }
 
 void RadarManager::sendCommand(uint16_t cmd, const uint8_t *value, uint8_t len) {
@@ -67,9 +71,52 @@ void RadarManager::sendCommand(uint16_t cmd, const uint8_t *value, uint8_t len) 
 }
 
 void RadarManager::feed(uint8_t b) {
+    // 调试：短暂记录原始字节，便于排查波特率/接线
+    if (m_dbgN < static_cast<int>(sizeof(m_dbg)) && static_cast<int32_t>(millis() - m_dbgUntil) < 0)
+        m_dbg[m_dbgN++] = b;
+
     // ---- 二进制帧 ----
     static const uint8_t kHead[4] = {0xF4, 0xF3, 0xF2, 0xF1};
+    static const uint8_t kAckHead[4] = {0xFD, 0xFC, 0xFB, 0xFA};
     if (!m_inBinary) {
+        // 命令应答帧：FD FC FB FA | 长度 | 命令字 | 状态 | 数据 | 04 03 02 01
+        if (m_inAck) {
+            m_ack[m_ackLen++] = b;
+            if (m_ackLen >= 6) {
+                const int dataLen = m_ack[4] | (m_ack[5] << 8);
+                const int total = 6 + dataLen + 4;
+                if (dataLen <= 0 || total > static_cast<int>(sizeof(m_ack))) {
+                    m_inAck = false;
+                    m_ackLen = 0;
+                } else if (m_ackLen == total) {
+                    const bool footerOk = m_ack[total - 4] == 0x04 && m_ack[total - 3] == 0x03 &&
+                                          m_ack[total - 2] == 0x02 && m_ack[total - 1] == 0x01;
+                    if (footerOk && dataLen >= 4) {
+                        const uint16_t cmd = m_ack[6] | (m_ack[7] << 8);
+                        const uint16_t st = m_ack[8] | (m_ack[9] << 8);
+                        log_i("[radar] ack cmd=0x%04X status=0x%04X", cmd, st);
+                    } else {
+                        log_w("[radar] ack frame bad (footer=%d len=%d)", footerOk, dataLen);
+                    }
+                    m_inAck = false;
+                    m_ackLen = 0;
+                }
+            }
+            return;
+        }
+        if (m_ackLen < 4) {
+            if (b == kAckHead[m_ackLen]) {
+                m_ack[m_ackLen++] = b;
+                if (m_ackLen == 4) m_inAck = true;
+                return;
+            }
+            m_ackLen = (b == kAckHead[0]) ? 1 : 0;
+            if (m_ackLen) {
+                m_ack[0] = b;
+                return;
+            }
+        }
+
         // 帧头匹配（滑动）
         if (m_len < 4) {
             if (b == kHead[m_len]) {
@@ -162,7 +209,9 @@ void RadarManager::parseAscii(const char *line) {
 void RadarManager::onTarget(bool present, float distanceM, int moveEnergy, int stillEnergy, bool movingFlag) {
     const AppConfig cfg = ConfigManager::instance().get();
     const uint32_t now = millis();
+    const bool firstFrame = m_lastValidMs == 0;
     m_lastValidMs = now;
+    if (firstFrame) log_i("[radar] first frame parsed, present=%d dist=%.2f", present ? 1 : 0, distanceM);
 
     if (present && cfg.maxDistance > 0 && distanceM > cfg.maxDistance) present = false;
     m_present = present;
@@ -225,11 +274,32 @@ void RadarManager::task(void *) {
         while (uart().available()) self.feed(static_cast<uint8_t>(uart().read()));
 
         const uint32_t now = millis();
-        // 通信异常自动恢复：长时间无有效数据时切换波特率重开串口
+        // 只听窗口结束：打印原始字节样本（窗口内我们没发过任何字节，收到的只可能来自雷达）
+        if (self.m_dbgUntil && static_cast<int32_t>(now - self.m_dbgUntil) >= 0) {
+            char hx[3 * sizeof(self.m_dbg) + 8];
+            int o = 0;
+            const int n = self.m_dbgN < static_cast<int>(sizeof(self.m_dbg)) ? self.m_dbgN : static_cast<int>(sizeof(self.m_dbg));
+            for (int i = 0; i < n && o < static_cast<int>(sizeof(hx)) - 4; ++i)
+                o += snprintf(hx + o, sizeof(hx) - o, "%02X ", self.m_dbg[i]);
+            if (o) hx[o - 1] = '\0';
+            else hx[0] = '\0';
+            log_i("[radar] @%u listen %d bytes: %s", static_cast<unsigned>(self.m_baud), self.m_dbgN,
+                  self.m_dbgN ? hx : "(none)");
+            // 完全没字节：模块可能被上一次固件留在配置模式（配置模式下不上报），发一次结束配置救援
+            if (self.m_dbgN == 0 && !self.m_rescueSent) {
+                self.m_rescueSent = true;
+                self.sendEndConfig();
+                delay(100);
+                self.m_dbgN = 0;
+                self.m_dbgUntil = millis() + kListenMs;   // 再听 2 秒看是否恢复上报
+                continue;
+            }
+            self.m_dbgUntil = 0;
+        }
+        // 通信异常自动恢复：长时间无有效数据时重开串口（波特率固定 115200）
         const uint32_t ref = self.m_lastValidMs > self.m_openMs ? self.m_lastValidMs : self.m_openMs;
         if (now - ref > kNoDataReopenMs) {
             if (self.m_lastValidMs) log_w("[radar] no data, reopen uart");
-            self.m_baud = self.m_baud == 115200 ? 256000 : 115200;
             self.openUart();
         }
         if (now - lastPublish >= 100) {

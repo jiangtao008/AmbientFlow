@@ -416,11 +416,17 @@ void UIManager::refreshHome(uint32_t now) {
         hWName.setText(I18n::weather(w.cond));
         snprintf(buf, sizeof(buf), "%ld°", lroundf(w.temp));
         hWTemp.setText(buf);
-        // 最高/最低、降雨概率、风速轮播，每项 4 秒
+        // 最高/最低、室外湿度、风力级别轮播，每项 4 秒
         switch ((now / kWeatherRotateMs) % 3) {
             case 0: snprintf(buf, sizeof(buf), "%s %ld°  %s %ld°", tr(Str::High), lroundf(w.hi), tr(Str::Low), lroundf(w.lo)); break;
-            case 1: snprintf(buf, sizeof(buf), "%s %d%%", tr(Str::Rain), w.rainProb); break;
-            default: snprintf(buf, sizeof(buf), "%s %.1f m/s", tr(Str::Wind), w.wind); break;
+            case 1:
+                if (w.humidity >= 0) snprintf(buf, sizeof(buf), "%s %d%%", tr(Str::OutHum), w.humidity);
+                else snprintf(buf, sizeof(buf), "%s --%%", tr(Str::OutHum));
+                break;
+            default:
+                if (w.windPower[0]) snprintf(buf, sizeof(buf), "%s %s%s", tr(Str::Wind), w.windPower, tr(Str::Level));
+                else snprintf(buf, sizeof(buf), "%s --", tr(Str::Wind));
+                break;
         }
         hWRot.setText(buf);
         hWRot.setVisible(true);   // 图标动画随背景帧整屏刷新自动重绘

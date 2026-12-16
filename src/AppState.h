@@ -43,9 +43,11 @@ struct WeatherSnapshot {
     float       lo        = 0;
     int         rainProb  = 0;      // %
     float       wind      = 0;      // m/s
+    int         humidity  = -1;     // 室外湿度 %，-1 表示无数据（高德）
+    char        windPower[8] = "";  // 风力级别，"≤"/"≥" 已转为 "<="/">="，如 "<=3"（高德）
     time_t      updatedAt = 0;      // 最近一次成功更新（本地时间戳）
     bool        lastOk    = true;   // 最近一次请求是否成功
-    bool        configured = false; // 是否已配置城市或经纬度
+    bool        configured = false; // 天气参数是否已配置（高德：已填 Key，地区名模式还需填地区名）
 };
 
 struct NetSnapshot {

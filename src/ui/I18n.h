@@ -17,7 +17,7 @@ enum class Str : uint16_t {
     // 主页
     Temp, Hum, SensorErr, Disconnected,
     Comfortable, Humid, Dry, Warm, Cool,
-    High, Low, Rain, Wind, Updated,
+    High, Low, Rain, Wind, Level, OutHum, Updated,
     Am, Pm,
     // 天气（与 WeatherCond 顺序一致）
     WSunny, WCloudy, WOvercast, WLightRain, WRain, WHeavyRain, WStorm, WSnow, WFog,

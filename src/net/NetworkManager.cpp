@@ -9,7 +9,7 @@
 #include "AppState.h"
 #include "config/ConfigManager.h"
 #include "net/TimeManager.h"
-#include "net/WeatherManager.h"
+#include "net/AmapWeatherManager.h"
 
 namespace af {
 
@@ -75,11 +75,11 @@ void NetworkManager::loopOnce() {
         m_cfgRev = cm.revision();
         // 只有天气相关配置变化时才立即重新请求
         char wkey[sizeof(m_weatherKey)];
-        snprintf(wkey, sizeof(wkey), "%s|%d|%.4f|%.4f|%s|%u|%d", cfg.city, cfg.hasLatLon, cfg.lat, cfg.lon, cfg.apiKey,
-                 cfg.weatherInterval, static_cast<int>(cfg.lang));
+        snprintf(wkey, sizeof(wkey), "%d|%s|%s|%u", static_cast<int>(cfg.weatherLoc), cfg.city, cfg.apiKey,
+                 cfg.weatherInterval);
         if (strcmp(wkey, m_weatherKey) != 0) {
             strlcpy(m_weatherKey, wkey, sizeof(m_weatherKey));
-            WeatherManager::instance().invalidate();
+            AmapWeatherManager::instance().invalidate();
         }
         const bool same = strcmp(cfg.ssid, m_ssid) == 0 && strcmp(cfg.password, m_pass) == 0;
         if (!same) {
@@ -106,7 +106,7 @@ void NetworkManager::loopOnce() {
     m_wasConnected = connected;
     updateSnapshot();
 
-    WeatherManager::instance().tick(connected, cfg);
+    AmapWeatherManager::instance().tick(connected, cfg);
 }
 
 void NetworkManager::task(void *) {

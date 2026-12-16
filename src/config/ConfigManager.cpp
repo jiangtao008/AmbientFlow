@@ -19,10 +19,11 @@ const char *const kThemeKeys[] = {"fluid", "aurora", "particle", "wave", "nebula
 const char *const kPageKeys[]  = {"A", "B", "C", "D"};
 const char *const kSpeedKeys[] = {"slow", "normal", "fast"};
 const char *const kSensKeys[]  = {"low", "medium", "high"};
+const char *const kLocKeys[]   = {"ip", "city"};
 const float kMaxDistances[]    = {0, 1, 1.5f, 2, 2.5f, 3, 4, 5};
 
 // Web 页面校验提示（由浏览器显示，不经过设备字库）
-enum class Err { Ssid, Password, Tz, Ntp, City, LatLon, Interval, Invalid, Brightness, LeaveDelay, TempOffset, HumOffset, Name };
+enum class Err { Ssid, Password, Tz, Ntp, City, CityRequired, LatLon, Interval, Invalid, Brightness, LeaveDelay, TempOffset, HumOffset, Name };
 struct ErrText {
     const char *zh;
     const char *en;
@@ -32,7 +33,8 @@ const ErrText kErrors[] = {
     {"密码长度应为 8～64 位", "Password must be 8-64 characters"},
     {"时区无效", "Invalid time zone"},
     {"NTP 服务器地址无效", "Invalid NTP server"},
-    {"城市名称最多 48 个字符", "City name must be at most 48 characters"},
+    {"地区名最多 48 个字符", "Region name must be at most 48 characters"},
+    {"请填写地区名", "Region name is required"},
     {"经纬度需同时填写，纬度 -90～90，经度 -180～180", "Latitude (-90~90) and longitude (-180~180) are both required"},
     {"更新间隔只能是 15 / 30 / 60 分钟", "Interval must be 15 / 30 / 60 minutes"},
     {"取值无效", "Invalid value"},
@@ -124,14 +126,15 @@ void ConfigManager::load() {
     if (!validHost(c.ntp)) copyStr(c.ntp, "ntp.aliyun.com");
     c.hour24 = p.getBool("h24", true);
 
+    c.weatherLoc = p.getUChar("wloc", 0) == 1 ? WeatherLoc::City : WeatherLoc::Ip;
     if (p.isKey("city")) p.getString("city", c.city, sizeof(c.city));
     c.hasLatLon = p.getBool("hasll", false);
     c.lat = p.getFloat("lat", 0);
     c.lon = p.getFloat("lon", 0);
     if (c.hasLatLon && (fabsf(c.lat) > 90 || fabsf(c.lon) > 180)) c.hasLatLon = false;
     if (p.isKey("apikey")) p.getString("apikey", c.apiKey, sizeof(c.apiKey));
-    const uint8_t wint = p.getUChar("wint", 30);
-    c.weatherInterval = (wint == 15 || wint == 30 || wint == 60) ? wint : 30;
+    const uint8_t wint = p.getUChar("wint", 60);
+    c.weatherInterval = (wint == 15 || wint == 30 || wint == 60) ? wint : 60;
 
     const uint8_t lang = p.getUChar("lang", 0);
     c.lang = lang <= 1 ? static_cast<Lang>(lang) : Lang::Zh;
@@ -187,6 +190,7 @@ void ConfigManager::save(const AppConfig &o, const AppConfig &c) {
     if (o.hasLatLon != c.hasLatLon) p.putBool("hasll", c.hasLatLon);
     if (o.lat != c.lat) p.putFloat("lat", c.lat);
     if (o.lon != c.lon) p.putFloat("lon", c.lon);
+    if (o.weatherLoc != c.weatherLoc) p.putUChar("wloc", static_cast<uint8_t>(c.weatherLoc));
     if (o.weatherInterval != c.weatherInterval) p.putUChar("wint", c.weatherInterval);
     if (o.lang != c.lang) p.putUChar("lang", static_cast<uint8_t>(c.lang));
     if (o.theme != c.theme) p.putUChar("theme", static_cast<uint8_t>(c.theme));
@@ -272,6 +276,7 @@ void ConfigManager::toJson(const AppConfig &c, JsonDocument &doc) {
     time["ntp"] = c.ntp;
     time["hour24"] = c.hour24;
     JsonObject weather = doc["weather"].to<JsonObject>();
+    weather["loc"] = kLocKeys[static_cast<int>(c.weatherLoc)];
     weather["city"] = c.city;
     if (c.hasLatLon) {
         weather["lat"] = serialized(String(c.lat, 4));
@@ -337,8 +342,12 @@ bool ConfigManager::fromJson(JsonVariantConst in, const AppConfig &base, AppConf
 
     // ---- 天气 ----
     JsonVariantConst weather = in["weather"];
+    const int loc = indexOf(kLocKeys, weather["loc"] | kLocKeys[static_cast<int>(base.weatherLoc)]);  // 不传保持不变
+    if (loc < 0) fail("weather.loc", Err::Invalid);
+    else out.weatherLoc = static_cast<WeatherLoc>(loc);
     const char *city = weather["city"] | "";
     if (utf8Chars(city) > 48 || strlen(city) >= sizeof(out.city)) fail("weather.city", Err::City);
+    else if (loc == static_cast<int>(WeatherLoc::City) && !city[0]) fail("weather.city", Err::CityRequired);
     else copyStr(out.city, city);
     const bool latNull = weather["lat"].isNull(), lonNull = weather["lon"].isNull();
     if (latNull && lonNull) {
@@ -362,7 +371,7 @@ bool ConfigManager::fromJson(JsonVariantConst in, const AppConfig &base, AppConf
         if (strlen(key) >= sizeof(out.apiKey)) fail("weather.apiKey", Err::Invalid);
         else copyStr(out.apiKey, key);
     }
-    const int interval = weather["interval"] | 30;
+    const int interval = weather["interval"] | 60;
     if (interval != 15 && interval != 30 && interval != 60) fail("weather.interval", Err::Interval);
     else out.weatherInterval = static_cast<uint8_t>(interval);
 

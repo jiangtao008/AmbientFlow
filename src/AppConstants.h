@@ -68,6 +68,8 @@ enum class Presence : uint8_t { Sleep = 0, Wakeup, Idle, Active, Leaving };
 
 // 天气状况（WMO 代码映射后）
 enum class WeatherCond : uint8_t { Sunny = 0, Cloudy, Overcast, LightRain, Rain, HeavyRain, Storm, Snow, Fog, Count };
+// 天气位置方式：IP 定位 / 地区名
+enum class WeatherLoc : uint8_t { Ip = 0, City = 1 };
 
 // 配置模式状态（屏幕与 /api/status 共用）
 enum class ProvState : uint8_t { Waiting = 0, PhoneConnected, Saving, Connecting, Success, Failed };

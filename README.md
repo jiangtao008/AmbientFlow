@@ -113,7 +113,7 @@ src/
   sensor/               DHT20 采集与过滤
   radar/                LD2410D 协议解析与趋势判断
   history/              当日温湿度聚合
-  net/                  Wi-Fi、NTP、天气（Open-Meteo）
+  net/                  Wi-Fi、NTP、天气（高德；Open-Meteo 实现保留未调用）
   anim/                 背景主题渲染
   ui/                   页面、控件、多语言、字体声明
   config/               配置读写（NVS）与 JSON 校验
@@ -177,7 +177,9 @@ python3 tools/gen_fonts.py
 
 ### 天气数据
 
-天气来自 [Open-Meteo](https://open-meteo.com/)。免费接口仅限非商业使用；在 Web 配置中填写 API Key 后会改用 `customer-api.open-meteo.com`。
+天气来自[高德开放平台](https://lbs.amap.com/) Web 服务 API。需要在 Web 配置中填写高德“Web 服务”类型的 Key。位置默认按设备公网 IP 定位，也可以改为填写地区名。默认每 60 分钟更新一次。
+
+原 Open-Meteo 实现（`src/net/WeatherManager.*`）仍保留在工程中，当前未被调用。
 
 ## 待真机确认
 

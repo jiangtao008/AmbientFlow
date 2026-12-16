@@ -23,12 +23,13 @@ struct AppConfig {
     char ntp[64]      = "ntp.aliyun.com";
     bool hour24       = true;
     // 天气
-    char  city[97]    = "";      // ≤ 48 个字符（UTF-8 最多 4 字节/字符的保守上限内）
-    bool  hasLatLon   = false;
+    WeatherLoc weatherLoc = WeatherLoc::Ip;  // 位置方式：IP 定位 / 地区名
+    char  city[97]    = "";      // 地区名，仅 City 模式使用；≤ 48 个字符（UTF-8 最多 4 字节/字符的保守上限内）
+    bool  hasLatLon   = false;   // 经纬度仅 Open-Meteo 使用
     float lat         = 0;
     float lon         = 0;
-    char  apiKey[65]  = "";
-    uint8_t weatherInterval = 30;  // 分钟：15 / 30 / 60
+    char  apiKey[65]  = "";      // 高德 Web 服务 Key
+    uint8_t weatherInterval = 60;  // 分钟：15 / 30 / 60
     // 显示
     Lang      lang        = Lang::Zh;
     ThemeId   theme       = ThemeId::Fluid;

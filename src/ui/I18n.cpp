@@ -79,7 +79,7 @@ const Entry kTable[] = {
     {"第 1 步 · 连接 Wi-Fi", "STEP 1  ·  JOIN WI-FI"},
     {"第 2 步 · 打开配置页", "STEP 2  ·  SETUP PAGE"},
     {"密码", "PASSWORD"},
-    {"同时长按两键 3 秒退出", "HOLD 2 KEYS 3S TO EXIT"},
+    {"同时长按两键 1.5 秒退出", "HOLD 2 KEYS 1.5S TO EXIT"},
     // 配置状态
     {"等待连接", "WAITING FOR CONNECTION"},
     {"手机已连接", "PHONE CONNECTED"},

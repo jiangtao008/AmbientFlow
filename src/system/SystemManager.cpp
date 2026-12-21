@@ -107,7 +107,7 @@ void SystemManager::scanKeys(uint32_t now) {
         pressed[i] = k.stable;
     }
 
-    // 组合长按：双键同时按下满 3 秒立即触发，期间及松开时不触发单键功能
+    // 组合长按：双键同时按下满 kComboHoldMs（1.5 秒）立即触发，期间及松开时不触发单键功能
     if (pressed[0] && pressed[1]) {
         if (!m_comboActive) {
             m_comboActive = true;

@@ -42,7 +42,7 @@ constexpr int      kHumDisplayMax    = 99;              // 湿度最大显示
 
 // ---------- 按键 ----------
 constexpr uint32_t kDebounceMs   = 20;
-constexpr uint32_t kComboHoldMs  = 3000;
+constexpr uint32_t kComboHoldMs  = 1500;
 
 // ---------- 配置 ----------
 constexpr uint8_t  kConfigVersion      = 1;

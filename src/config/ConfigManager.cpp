@@ -6,6 +6,7 @@
  */
 #include "config/ConfigManager.h"
 #include <Preferences.h>
+#include <esp_mac.h>
 #include <math.h>
 #include "AppState.h"
 
@@ -23,7 +24,8 @@ const char *const kLocKeys[]   = {"ip", "city"};
 const float kMaxDistances[]    = {0, 1, 1.5f, 2, 2.5f, 3, 4, 5};
 
 // Web 页面校验提示（由浏览器显示，不经过设备字库）
-enum class Err { Ssid, Password, Tz, Ntp, City, CityRequired, LatLon, Interval, Invalid, Brightness, LeaveDelay, TempOffset, HumOffset, Name };
+enum class Err { Ssid, Password, Tz, Ntp, City, CityRequired, LatLon, Interval, Invalid, Brightness, LeaveDelay, TempOffset, HumOffset, Name,
+                 MqttHost, MqttPort, MqttTopic, MqttInterval };
 struct ErrText {
     const char *zh;
     const char *en;
@@ -43,6 +45,10 @@ const ErrText kErrors[] = {
     {"温度补偿范围为 -5.0～+5.0°C", "Temperature offset must be -5.0 to +5.0°C"},
     {"湿度补偿范围为 -10～+10%RH", "Humidity offset must be -10 to +10%RH"},
     {"设备名称为 1～24 个字符", "Device name must be 1-24 characters"},
+    {"请填写有效的服务器地址", "Enter a valid server address"},
+    {"端口范围为 1～65535", "Port must be 1-65535"},
+    {"主题为 1～127 字节，不能包含 + 或 #", "Topic must be 1-127 bytes without + or #"},
+    {"推送间隔范围为 3～3600 秒", "Interval must be 3-3600 seconds"},
 };
 
 size_t utf8Chars(const char *s) {
@@ -77,6 +83,20 @@ bool validHost(const char *s) {
     return true;
 }
 
+// MQTT 发布主题：1～127 字节，不含通配符 + #
+bool validTopic(const char *s) {
+    const size_t n = strlen(s);
+    return n >= 1 && n <= 127 && !strpbrk(s, "+#");
+}
+
+// 默认主题 ambientflow/<MAC 后 4 位>/state，与热点名 AmbientFlow-XXXX 对应
+void fillDefaultTopic(AppConfig &c) {
+    if (c.mqttTopic[0]) return;
+    uint8_t mac[6];
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    snprintf(c.mqttTopic, sizeof(c.mqttTopic), "ambientflow/%02x%02x/state", mac[4], mac[5]);
+}
+
 }  // namespace
 
 ConfigManager &ConfigManager::instance() {
@@ -109,6 +129,7 @@ void ConfigManager::load() {
     AppConfig c;  // 默认值
     if (!p.begin(kNs, true)) {
         log_w("[config] nvs namespace missing, using defaults");
+        fillDefaultTopic(c);
         LockGuard g(m_lock);
         m_cfg = c;
         return;
@@ -135,6 +156,18 @@ void ConfigManager::load() {
     if (p.isKey("apikey")) p.getString("apikey", c.apiKey, sizeof(c.apiKey));
     const uint8_t wint = p.getUChar("wint", 60);
     c.weatherInterval = (wint == 15 || wint == 30 || wint == 60) ? wint : 60;
+
+    c.mqttEnabled = p.getBool("mqen", false);
+    if (p.isKey("mqhost")) p.getString("mqhost", c.mqttHost, sizeof(c.mqttHost));
+    if (c.mqttHost[0] && !validHost(c.mqttHost)) c.mqttHost[0] = '\0';
+    const uint16_t mport = p.getUShort("mqport", 1883);
+    c.mqttPort = mport ? mport : 1883;
+    if (p.isKey("mqtopic")) p.getString("mqtopic", c.mqttTopic, sizeof(c.mqttTopic));
+    if (!validTopic(c.mqttTopic)) c.mqttTopic[0] = '\0';
+    fillDefaultTopic(c);
+    const uint16_t mint = p.getUShort("mqint", 60);
+    c.mqttInterval = (mint >= 3 && mint <= 3600) ? mint : 60;
+    c.haDiscovery = p.getBool("mqha", true);
 
     const uint8_t lang = p.getUChar("lang", 0);
     c.lang = lang <= 1 ? static_cast<Lang>(lang) : Lang::Zh;
@@ -185,6 +218,8 @@ void ConfigManager::save(const AppConfig &o, const AppConfig &c) {
     str("ntp", o.ntp, c.ntp);
     str("city", o.city, c.city);
     str("apikey", o.apiKey, c.apiKey);
+    str("mqhost", o.mqttHost, c.mqttHost);
+    str("mqtopic", o.mqttTopic, c.mqttTopic);
     str("name", o.deviceName, c.deviceName);
     if (o.hour24 != c.hour24) p.putBool("h24", c.hour24);
     if (o.hasLatLon != c.hasLatLon) p.putBool("hasll", c.hasLatLon);
@@ -192,6 +227,10 @@ void ConfigManager::save(const AppConfig &o, const AppConfig &c) {
     if (o.lon != c.lon) p.putFloat("lon", c.lon);
     if (o.weatherLoc != c.weatherLoc) p.putUChar("wloc", static_cast<uint8_t>(c.weatherLoc));
     if (o.weatherInterval != c.weatherInterval) p.putUChar("wint", c.weatherInterval);
+    if (o.mqttEnabled != c.mqttEnabled) p.putBool("mqen", c.mqttEnabled);
+    if (o.mqttPort != c.mqttPort) p.putUShort("mqport", c.mqttPort);
+    if (o.mqttInterval != c.mqttInterval) p.putUShort("mqint", c.mqttInterval);
+    if (o.haDiscovery != c.haDiscovery) p.putBool("mqha", c.haDiscovery);
     if (o.lang != c.lang) p.putUChar("lang", static_cast<uint8_t>(c.lang));
     if (o.theme != c.theme) p.putUChar("theme", static_cast<uint8_t>(c.theme));
     if (o.brightness != c.brightness) p.putUChar("bright", c.brightness);
@@ -261,6 +300,7 @@ void ConfigManager::factoryReset() {
     }
     LockGuard g(m_lock);
     m_cfg = AppConfig();
+    fillDefaultTopic(m_cfg);
     m_themePending = false;
     log_w("[config] factory reset");
 }
@@ -287,6 +327,14 @@ void ConfigManager::toJson(const AppConfig &c, JsonDocument &doc) {
     }
     weather["hasApiKey"] = c.apiKey[0] != '\0';
     weather["interval"] = c.weatherInterval;
+
+    JsonObject mqtt = doc["mqtt"].to<JsonObject>();
+    mqtt["enabled"] = c.mqttEnabled;
+    mqtt["host"] = c.mqttHost;
+    mqtt["port"] = c.mqttPort;
+    mqtt["topic"] = c.mqttTopic;
+    mqtt["interval"] = c.mqttInterval;
+    mqtt["haDiscovery"] = c.haDiscovery;
     JsonObject display = doc["display"].to<JsonObject>();
     display["lang"] = c.lang == Lang::Zh ? "zh" : "en";
     display["theme"] = themeKey(c.theme);
@@ -374,6 +422,26 @@ bool ConfigManager::fromJson(JsonVariantConst in, const AppConfig &base, AppConf
     const int interval = weather["interval"] | 60;
     if (interval != 15 && interval != 30 && interval != 60) fail("weather.interval", Err::Interval);
     else out.weatherInterval = static_cast<uint8_t>(interval);
+
+    // ---- MQTT（不传整节表示保持不变；未启用时主机、主题可空，主题为空时保持原值）----
+    JsonVariantConst mqtt = in["mqtt"];
+    if (!mqtt.isNull()) {
+        const bool en = mqtt["enabled"] | false;
+        out.mqttEnabled = en;
+        const char *host = mqtt["host"] | "";
+        if (host[0] ? !validHost(host) : en) fail("mqtt.host", Err::MqttHost);
+        else copyStr(out.mqttHost, host);
+        const long port = mqtt["port"] | -1L;
+        if (port < 1 || port > 65535) fail("mqtt.port", Err::MqttPort);
+        else out.mqttPort = static_cast<uint16_t>(port);
+        const char *topic = mqtt["topic"] | "";
+        if (topic[0] ? !validTopic(topic) : en) fail("mqtt.topic", Err::MqttTopic);
+        else if (topic[0]) copyStr(out.mqttTopic, topic);
+        const long mint = mqtt["interval"] | -1L;
+        if (mint < 3 || mint > 3600) fail("mqtt.interval", Err::MqttInterval);
+        else out.mqttInterval = static_cast<uint16_t>(mint);
+        out.haDiscovery = mqtt["haDiscovery"] | true;
+    }
 
     // ---- 显示 ----
     JsonVariantConst display = in["display"];

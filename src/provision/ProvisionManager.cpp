@@ -15,6 +15,7 @@
 #include "assets/web/index_html_gz.h"
 #include "config/ConfigManager.h"
 #include "net/NetworkManager.h"
+#include "net/MqttManager.h"
 #include "system/SystemManager.h"
 
 namespace af {
@@ -377,6 +378,7 @@ void ProvisionManager::handleInfo() {
     doc["freePsram"] = info.freePsram;
     doc["sensorOk"] = info.sensorOk;
     doc["radarOk"] = info.radarOk;
+    doc["mqtt"] = MqttManager::stateKey(MqttManager::instance().state());
     String out;
     serializeJson(doc, out);
     sendJson(200, out);

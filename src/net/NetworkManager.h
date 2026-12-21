@@ -1,6 +1,6 @@
 /**
  * @file NetworkManager.h
- * @brief Wi-Fi STA 管理与自动重连、网络状态快照；NetworkTask 同时驱动 NTP 与天气（需求 5.1）
+ * @brief Wi-Fi STA 管理与自动重连、网络状态快照；NetworkTask 同时驱动 NTP、天气与 MQTT 推送（需求 5.1）
  * @author Ambient Flow
  * @date 2026-11-30
  */

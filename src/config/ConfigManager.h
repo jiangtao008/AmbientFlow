@@ -30,6 +30,13 @@ struct AppConfig {
     float lon         = 0;
     char  apiKey[65]  = "";      // 高德 Web 服务 Key
     uint8_t weatherInterval = 60;  // 分钟：15 / 30 / 60
+    // MQTT 推送（无认证、mqtt://）
+    bool     mqttEnabled  = false;
+    char     mqttHost[64] = "";
+    uint16_t mqttPort     = 1883;
+    char     mqttTopic[128] = "";    // 为空时由 ConfigManager 补默认值 ambientflow/<MAC 后 4 位>/state
+    uint16_t mqttInterval = 60;      // 秒：3～3600
+    bool     haDiscovery  = true;    // Home Assistant 自动发现
     // 显示
     Lang      lang        = Lang::Zh;
     ThemeId   theme       = ThemeId::Fluid;

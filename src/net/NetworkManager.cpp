@@ -10,6 +10,7 @@
 #include "config/ConfigManager.h"
 #include "net/TimeManager.h"
 #include "net/AmapWeatherManager.h"
+#include "net/MqttManager.h"
 
 namespace af {
 
@@ -65,6 +66,8 @@ void NetworkManager::loopOnce() {
     // 时区与 NTP 配置随时生效（configTzTime 内部去重）
     TimeManager::instance().configure(cfg.tz, cfg.ntp);
     TimeManager::instance().tick();
+    // MQTT 在配置模式中也保持运行（STA 仍连着原网络时），Web 页设备信息可看到实时连接状态
+    MqttManager::instance().tick(WiFi.status() == WL_CONNECTED, cfg);
 
     if (m_paused) {
         updateSnapshot();

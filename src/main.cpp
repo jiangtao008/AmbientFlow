@@ -11,7 +11,7 @@
  * | AnimationTask | 0    | 1      | 背景艺术帧渲染                         |
  * | SensorTask    | 0    | 3      | DHT20 采集                             |
  * | RadarTask     | 0    | 3      | LD2410D 解析                           |
- * | NetworkTask   | 0    | 2      | Wi-Fi、NTP、天气                       |
+ * | NetworkTask   | 0    | 2      | Wi-Fi、NTP、天气、MQTT 推送            |
  * | ProvisionTask | 0    | 3      | 配置模式 HTTP Server 与 DNS（常驻，空闲时休眠） |
  */
 #include <Arduino.h>

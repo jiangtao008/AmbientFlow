@@ -52,10 +52,17 @@ void RadarManager::openUart() {
     log_i("[radar] uart open @%u (listen only)", (unsigned)m_baud);
 }
 
-// 结束配置命令：部分模块被上一次固件留在配置模式时不会主动上报，发一次让它回到正常上报模式
-void RadarManager::sendEndConfig() {
+// 救援：使能配置 -> 设为正常工作模式（文本上报）-> 结束配置（手册 5.2.2 / 5.2.8 / 5.2.3）
+// 模块被留在配置模式（不上报）或工程模式（二进制帧）时，让它回到 distance/OFF 文本输出
+void RadarManager::sendRescue() {
+    static const uint8_t kEnable[2] = {0x01, 0x00};
+    static const uint8_t kNormalMode[6] = {0x00, 0x00, 0x64, 0x00, 0x00, 0x00};
+    sendCommand(0x00FF, kEnable, sizeof(kEnable));
+    delay(100);
+    sendCommand(0x0012, kNormalMode, sizeof(kNormalMode));
+    delay(100);
     sendCommand(0x00FE, nullptr, 0);
-    log_i("[radar] end-config command sent @%u", (unsigned)m_baud);
+    log_i("[radar] rescue sent (enable-config, normal-mode, end-config) @%u", (unsigned)m_baud);
 }
 
 void RadarManager::sendCommand(uint16_t cmd, const uint8_t *value, uint8_t len) {
@@ -165,18 +172,31 @@ void RadarManager::feed(uint8_t b) {
 }
 
 void RadarManager::parseBinary(const uint8_t *d, int len) {
-    // LD2410 系列：d[0] 类型（0x01 工程 / 0x02 基础），d[1] = 0xAA
-    if (len < 11 || d[1] != 0xAA) return;
-    const uint8_t state = d[2];             // 0 无人 / 1 运动 / 2 静止 / 3 运动+静止
-    const int moveDist = d[3] | (d[4] << 8);
-    const int moveEnergy = d[5];
-    const int stillDist = d[6] | (d[7] << 8);
-    const int stillEnergy = d[8];
-    const bool moving = state == 1 || state == 3;
-    const bool present = state != 0;
-    const int distCm = moving ? moveDist : stillDist;
+    // LD2410D 工程模式（手册表 5-7）：检测结果(1B: 0 无人 / 1 有人 / 2 有人静止) | 目标距离(2B, cm)
+    // | 16 门运动能量(16×4B) | 16 门微动&静止能量(16×4B)；能量 dB = 10*log10(原始值)，范围 0~95
+    if (len < 3) return;
+    const uint8_t state = d[0];
+    if (state > 2) return;
+    const int distCm = d[1] | (d[2] << 8);
+
+    // 取各距离门最大能量，dB 线性映射到 0~100（与灵敏度阈值同一量纲）
+    auto maxEnergy = [&](int offset) -> int {
+        if (len < offset + kGateN * 4) return 0;
+        uint32_t mx = 0;
+        for (int g = 0; g < kGateN; ++g) {
+            const uint8_t *p = d + offset + g * 4;
+            const uint32_t v = p[0] | (p[1] << 8) | (p[2] << 16) | (static_cast<uint32_t>(p[3]) << 24);
+            if (v > mx) mx = v;
+        }
+        if (mx == 0) return 0;
+        const float db = 10.0f * log10f(static_cast<float>(mx));
+        return static_cast<int>(constrain(db / 95.0f * 100.0f, 0.0f, 100.0f));
+    };
+    const int moveEnergy = maxEnergy(3);
+    const int stillEnergy = maxEnergy(3 + kGateN * 4);
+
     m_asciiMode = false;
-    onTarget(present, distCm / 100.0f, moveEnergy, stillEnergy, moving);
+    onTarget(state != 0, distCm / 100.0f, moveEnergy, stillEnergy, state == 1);
 }
 
 void RadarManager::parseAscii(const char *line) {
@@ -285,10 +305,11 @@ void RadarManager::task(void *) {
             else hx[0] = '\0';
             log_i("[radar] @%u listen %d bytes: %s", static_cast<unsigned>(self.m_baud), self.m_dbgN,
                   self.m_dbgN ? hx : "(none)");
-            // 完全没字节：模块可能被上一次固件留在配置模式（配置模式下不上报），发一次结束配置救援
-            if (self.m_dbgN == 0 && !self.m_rescueSent) {
+            // 窗口内没解析出任何有效帧（没字节 / 配置模式 / 工程帧未识别）：发一次救援切回正常文本上报
+            const bool noValid = self.m_lastValidMs == 0 || self.m_lastValidMs < self.m_openMs;
+            if (noValid && !self.m_rescueSent) {
                 self.m_rescueSent = true;
-                self.sendEndConfig();
+                self.sendRescue();
                 delay(100);
                 self.m_dbgN = 0;
                 self.m_dbgUntil = millis() + kListenMs;   // 再听 2 秒看是否恢复上报

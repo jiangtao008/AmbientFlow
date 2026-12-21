@@ -525,6 +525,359 @@ private:
     Rgb m_deep, m_deep2;
 };
 
+// 水墨：灰宣纸底上三层远近山峦（远淡近浓、山脚留白），山间流雾，偶有墨滴晕开。墨色按纸色比例取，保证层次
+class InkRenderer : public ThemeRenderer {
+public:
+    InkRenderer() {
+        for (Drop &d : m_drops) d.age = d.life = 1;
+    }
+
+    Rgb field(const FrameCtx &c, float nx, float ny) override {
+        const Palette &pl = c.pal;
+        const float x = kCx0 + (nx - kCx0) * (1 - c.conv * 0.12f);
+        // 纸色：上暗下亮，近地平线略泛白
+        Rgb out = mix(Rgb{pl.base.r * 0.9f, pl.base.g * 0.9f, pl.base.b * 0.9f}, add(pl.base, pl.secondary, 0.06f), ny);
+        const float tex = 0.8f + 0.2f * noise3(x * 5.0f, ny * 9.0f, 3.0f);   // 墨色深浅不匀
+        const Rgb mist = {pl.secondary.r * 1.25f, pl.secondary.g * 1.25f, pl.secondary.b * 1.25f};
+        for (int i = 0; i < 3; ++i) {
+            const Rgb ink{pl.base.r * kInkK[i], pl.base.g * kInkK[i], pl.base.b * kInkK[i]};
+            const float sx = x * kFreq[i] + c.t * kDrift[i] + i * 11.0f;
+            const float peak = 1 - fabsf(2 * noise3(sx, i * 5.3f, 0.5f) - 1);   // 脊状噪声，山峰更尖
+            const float h = 0.65f * peak + 0.35f * noise3(sx * 2.7f, i * 5.3f + 2, 1.5f);
+            const float ridge = kLine[i] - kAmp[i] * h;
+            const float in = smoothstepf(ridge - 0.025f, ridge + 0.02f, ny);
+            if (in > 0) {
+                const float fade = 1 - 0.85f * smoothstepf(ridge + 0.06f, ridge + 0.34f, ny);   // 山脚留白
+                const float edge = in * (1 - smoothstepf(ridge + 0.02f, ridge + 0.08f, ny));     // 山脊积墨
+                out = mix(out, ink, clamp01(in * fade * tex + edge * 0.35f));
+            }
+            if (i == 1) {
+                // 流雾压在中景山脚、近景山之后；湿度越高雾越浓
+                const float m = fbm(x * 0.7f - c.t * 0.03f, ny * 2.6f, c.t * 0.012f);
+                const float band = expf(-((ny - 0.78f) * (ny - 0.78f)) / 0.03f);
+                const float k = smoothstepf(0.4f, 0.75f, m) * band * (0.45f + c.hum / 100 * 0.55f);
+                out = mix(out, mist, k * 0.45f);
+            }
+        }
+        return out;
+    }
+
+    void update(const FrameCtx &c) override {
+        const float dt = c.dt > 0.3f ? 0.3f : c.dt;
+        // 静止时约 4 秒一滴，有人走动时更频繁
+        m_spawn -= dt * (0.25f + c.energy * 0.9f + c.ripple * 1.5f);
+        if (m_spawn <= 0) {
+            m_spawn += 1;
+            Drop &d = m_drops[m_next++ % kDrops];
+            const int s = m_seed++;
+            d.x = 70 + hash3(s, 41, 2) * (W - 140);
+            d.y = 12 + hash3(s, 42, 2) * H * 0.45f;
+            d.rmax = 14 + hash3(s, 43, 2) * 20;
+            d.age = 0;
+            d.life = 7 + hash3(s, 44, 2) * 4;
+            d.a = 0.35f + hash3(s, 45, 2) * 0.25f;
+            d.seed = static_cast<float>(s % 97);
+        }
+        for (Drop &d : m_drops) {
+            if (d.age >= d.life) continue;
+            d.age += dt;
+            const float k = clamp01(d.age / d.life);
+            d.r = d.rmax * (1 - expf(-d.age * 0.9f));   // 先快后慢地晕开
+            d.alpha = d.a * (1 - k) * (1 - k);
+        }
+    }
+
+    void row(const FrameCtx &c, int y, float *acc) override {
+        const float fy = y + 0.5f;
+        const Rgb ink{c.pal.base.r * kInkK[2], c.pal.base.g * kInkK[2], c.pal.base.b * kInkK[2]};
+        for (const Drop &d : m_drops) {
+            if (d.age >= d.life || d.alpha < 0.01f || d.r < 1) continue;
+            const float R = d.r * 1.1f, dy = fy - d.y;
+            if (fabsf(dy) >= R) continue;
+            int x0 = static_cast<int>(d.x - R), x1 = static_cast<int>(d.x + R) + 1;
+            if (x0 < 0) x0 = 0;
+            if (x1 > kCanvasW - 1) x1 = kCanvasW - 1;
+            const float invR = 1.0f / d.r;
+            for (int x = x0; x <= x1; ++x) {
+                const float dx = x + 0.5f - d.x;
+                // 边缘用噪声扰动，模拟墨在纸纤维里不规则地渗开
+                const float dd = sqrtf(dx * dx + dy * dy) * invR * (1 + 0.24f * (noise3(x * 0.12f, y * 0.12f, d.seed) - 0.5f));
+                if (dd >= 1.05f) continue;
+                const float a = d.alpha * smoothstepf(1.05f, 0.85f, dd) * (0.5f + 0.5f * smoothstepf(0.4f, 0.92f, dd));
+                blend(acc + x * 3, ink, a);
+            }
+        }
+    }
+
+private:
+    static constexpr int kDrops = 5;
+    // 远、中、近三层山：频率、漂移速度、山脚基线、起伏幅度、墨色（纸色的比例）
+    static constexpr float kFreq[3] = {0.9f, 1.4f, 2.1f};
+    static constexpr float kDrift[3] = {0.004f, 0.009f, 0.016f};
+    static constexpr float kLine[3] = {0.62f, 0.78f, 0.97f};
+    static constexpr float kAmp[3] = {0.4f, 0.38f, 0.34f};
+    static constexpr float kInkK[3] = {0.72f, 0.45f, 0.12f};
+    struct Drop {
+        float x = 0, y = 0, r = 0, rmax = 0, age = 0, life = 0, a = 0, alpha = 0, seed = 0;
+    };
+    Drop m_drops[kDrops];
+    float m_spawn = 0.3f;
+    int m_next = 0, m_seed = 1;
+};
+constexpr float InkRenderer::kFreq[3];
+constexpr float InkRenderer::kDrift[3];
+constexpr float InkRenderer::kLine[3];
+constexpr float InkRenderer::kAmp[3];
+constexpr float InkRenderer::kInkK[3];
+
+// 复古示波器：荧光网格 + 两路扫描波形。电子束扫过才刷新该列，未扫到的部分保留上一轮余辉并逐渐衰减；
+// 叠加扫描线、上下暗角与缓慢滚动的亮带。CH1 振幅随人体活动增大，CH2 振幅随湿度增大
+class CrtRenderer : public ThemeRenderer {
+public:
+    CrtRenderer() {
+        m_buf = static_cast<float *>(heap_caps_malloc(sizeof(float) * kCanvasW * kArrays, MALLOC_CAP_SPIRAM));
+        if (!m_buf) m_buf = static_cast<float *>(malloc(sizeof(float) * kCanvasW * kArrays));
+        if (!m_buf) return;
+        m_y[0] = m_buf;
+        m_y[1] = m_buf + kCanvasW;
+        m_inv[0] = m_buf + kCanvasW * 2;
+        m_inv[1] = m_buf + kCanvasW * 3;
+        m_stamp = m_buf + kCanvasW * 4;
+        m_b = m_buf + kCanvasW * 5;
+        m_gridX = m_buf + kCanvasW * 6;
+        for (int x = 0; x < kCanvasW; ++x) {
+            m_y[0][x] = H * 0.42f;
+            m_y[1][x] = H * 0.72f;
+            m_inv[0][x] = m_inv[1][x] = 1;
+            m_stamp[x] = -100;
+            m_b[x] = 0;
+            m_gridX[x] = lineCov(x + 0.5f, kGridX);
+        }
+    }
+    ~CrtRenderer() override { free(m_buf); }
+    bool hasField() const override { return false; }
+
+    void update(const FrameCtx &c) override {
+        if (!m_buf) return;
+        const float span = W + kRetrace;
+        const float beam = fmodf(c.t * kSweep, span);
+        if (beam < m_beam) {
+            sweep(c, m_beam, span);
+            sweep(c, 0, beam);
+        } else {
+            sweep(c, m_beam, beam);
+        }
+        m_beam = beam;
+        for (int ch = 0; ch < 2; ++ch) {
+            const float *ys = m_y[ch];
+            for (int x = 0; x < kCanvasW; ++x) {
+                const float s = (ys[x < kCanvasW - 1 ? x + 1 : x] - ys[x > 0 ? x - 1 : x]) * 0.5f;
+                m_inv[ch][x] = 1 / sqrtf(1 + s * s);
+            }
+        }
+        for (int x = 0; x < kCanvasW; ++x) m_b[x] = expf(-(c.t - m_stamp[x]) / kPersist);
+    }
+
+    void baseRow(const FrameCtx &c, int y, float *acc) override {
+        const Rgb &bg = c.pal.base, &g = c.pal.primary;
+        const float fy = y + 0.5f;
+        const float rowLine = lineCov(fy, kGridY);
+        const float dAxis = fabsf(fy - H / 2);
+        const bool onAxisRow = dAxis < 2.5f;   // 水平中轴刻度带
+        for (int x = 0; x < kCanvasW; ++x) {
+            const float fx = x + 0.5f;
+            float v = fmaxf(rowLine, m_buf ? m_gridX[x] : 0) * 0.09f;
+            if (dAxis < 1) v = fmaxf(v, 0.15f * (1 - dAxis));
+            if (fabsf(fx - W / 2) < 1) v = fmaxf(v, 0.15f * (1 - fabsf(fx - W / 2)));
+            if (onAxisRow && lineCov(fx, kGridX / 5) > 0.5f) v = fmaxf(v, 0.13f);
+            if (fabsf(fx - W / 2) < 2.5f && lineCov(fy, kGridY / 5) > 0.5f) v = fmaxf(v, 0.13f);
+            acc[x * 3] = bg.r + g.r * v;
+            acc[x * 3 + 1] = bg.g + g.g * v;
+            acc[x * 3 + 2] = bg.b + g.b * v;
+        }
+    }
+
+    void row(const FrameCtx &c, int y, float *acc) override {
+        const float fy = y + 0.5f;
+        const Rgb &hl = c.pal.highlight;
+        if (m_buf) {
+            for (int ch = 0; ch < 2; ++ch) {
+                const float *ys = m_y[ch], *inv = m_inv[ch];
+                const float gain = ch ? 0.6f : 1.0f;
+                const Rgb &col = ch ? c.pal.secondary : c.pal.primary;
+                float *p = acc;
+                for (int x = 0; x < kCanvasW; ++x, p += 3) {
+                    const float b = m_b[x] * gain;
+                    if (b < 0.01f) continue;
+                    const float dn = fabsf(fy - ys[x]) * inv[x];   // 按斜率修正为法向距离
+                    if (dn > 7) continue;
+                    const float core = clamp01(1.3f - dn);
+                    const float k = (core + 0.28f * expf(-dn * dn * 0.1f)) * b;
+                    const float w = core * b * 0.35f;              // 线芯偏白
+                    p[0] += col.r * k + hl.r * w;
+                    p[1] += col.g * k + hl.g * w;
+                    p[2] += col.b * k + hl.b * w;
+                }
+                // 电子束光点
+                if (m_beam < W) {
+                    const int bx = static_cast<int>(m_beam);
+                    raster::glow(acc, y, m_beam, ys[bx < kCanvasW ? bx : kCanvasW - 1], 16, hl, 0.5f * gain);
+                }
+            }
+        }
+        // 扫描线、上下暗角、滚动亮带、轻微闪烁
+        const float cy = (fy - H / 2) / (H / 2);
+        const float band = fmodf(c.t * 11, H + 60) - 30;
+        float k = ((y & 1) ? 0.8f : 1.0f) * (1 - 0.22f * cy * cy);
+        k *= (1 + 0.07f * expf(-(fy - band) * (fy - band) / 60)) * (0.985f + 0.015f * sinf(c.t * 31));
+        for (int i = 0; i < kCanvasW * 3; ++i) acc[i] *= k;
+    }
+
+private:
+    static constexpr int kArrays = 7;
+    static constexpr float kSweep = 300;     // 扫描速度 px/s
+    static constexpr float kRetrace = 90;    // 回扫消隐（屏外）宽度
+    static constexpr float kPersist = 1.6f;  // 余辉时间常数 s
+    static constexpr float kGridX = W / 24, kGridY = H / 4;
+
+    // 距最近网格线的抗锯齿覆盖率（1px 线宽）
+    static float lineCov(float v, float step) {
+        const float u = v / step;
+        return clamp01(1 - fabsf(u - roundf(u)) * step);
+    }
+    static float sig1(float x, const FrameCtx &c) {
+        const float A = 20 * (1 + c.energy * 0.8f);
+        float v = 0.62f * sinf(x * 0.021f + c.t * 0.8f) + 0.38f * sinf(x * 0.057f - c.t * 1.3f);
+        v += c.ripple * 0.5f * sinf(x * 0.31f + c.t * 7);   // 有人走动时叠加高频抖动
+        return H * 0.42f + A * v;
+    }
+    static float sig2(float x, const FrameCtx &c) {
+        const float A = 6 + c.hum / 100 * 12;
+        return H * 0.72f + A * sinf(x * 0.013f + c.t * 0.45f) * (0.8f + 0.2f * sinf(c.t * 0.3f + x * 0.004f));
+    }
+    void sweep(const FrameCtx &c, float from, float to) {
+        int x0 = static_cast<int>(ceilf(from)), x1 = static_cast<int>(ceilf(to));
+        if (x1 > kCanvasW) x1 = kCanvasW;
+        for (int x = x0 < 0 ? 0 : x0; x < x1; ++x) {
+            m_y[0][x] = sig1(x + 0.5f, c);
+            m_y[1][x] = sig2(x + 0.5f, c);
+            m_stamp[x] = c.t;
+        }
+    }
+
+    float *m_buf = nullptr;
+    float *m_y[2] = {nullptr, nullptr}, *m_inv[2] = {nullptr, nullptr};
+    float *m_stamp = nullptr, *m_b = nullptr, *m_gridX = nullptr;
+    float m_beam = 0;
+};
+
+// 5×7 点阵字形（片假名与数字），每行低 5 位，最高位在左
+constexpr uint8_t kGlyphs[][7] = {
+    {0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E},  // 0
+    {0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E},  // 1
+    {0x1F, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0E},  // 3
+    {0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E},  // 5
+    {0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C},  // 9
+    {0x1F, 0x01, 0x0A, 0x0C, 0x08, 0x08, 0x10},  // ア
+    {0x01, 0x02, 0x04, 0x0C, 0x14, 0x04, 0x04},  // イ
+    {0x04, 0x1F, 0x11, 0x01, 0x02, 0x04, 0x08},  // ウ
+    {0x00, 0x1F, 0x04, 0x04, 0x04, 0x04, 0x1F},  // エ
+    {0x08, 0x1F, 0x09, 0x09, 0x11, 0x12, 0x04},  // カ
+    {0x04, 0x1F, 0x04, 0x1F, 0x04, 0x04, 0x04},  // キ
+    {0x08, 0x0F, 0x11, 0x01, 0x02, 0x04, 0x18},  // ク
+    {0x00, 0x1F, 0x01, 0x01, 0x01, 0x1F, 0x00},  // コ
+    {0x0A, 0x1F, 0x0A, 0x0A, 0x02, 0x04, 0x08},  // サ
+    {0x18, 0x00, 0x19, 0x01, 0x02, 0x04, 0x18},  // シ
+    {0x15, 0x15, 0x01, 0x01, 0x02, 0x04, 0x18},  // ツ
+    {0x00, 0x0A, 0x0A, 0x11, 0x11, 0x11, 0x00},  // ハ
+    {0x10, 0x10, 0x13, 0x1C, 0x10, 0x10, 0x0F},  // ヒ
+    {0x1C, 0x03, 0x00, 0x1C, 0x03, 0x00, 0x1E},  // ミ
+};
+constexpr int kGlyphN = sizeof(kGlyphs) / sizeof(kGlyphs[0]);
+
+// 数字雨：逐列下落的字符流，头部发白并带光晕，尾部渐隐，字符随机闪变。
+// 人体活动越强下落越快、空闲列越少；湿度越高拖尾越长
+class MatrixRenderer : public ThemeRenderer {
+public:
+    MatrixRenderer() {
+        for (int i = 0; i < kCols; ++i) respawn(i, true, 0.15f);
+    }
+    bool hasField() const override { return false; }
+
+    void baseRow(const FrameCtx &c, int, float *acc) override {
+        for (int x = 0; x < kCanvasW; ++x) {
+            acc[x * 3] = c.pal.base.r;
+            acc[x * 3 + 1] = c.pal.base.g;
+            acc[x * 3 + 2] = c.pal.base.b;
+        }
+    }
+
+    void update(const FrameCtx &c) override {
+        const float dt = c.dt > 0.3f ? 0.3f : c.dt;
+        const float spdK = (1 + c.energy * 0.7f) * (1 + c.ripple * 0.8f);
+        m_lenK = 0.8f + c.hum / 100 * 0.5f;
+        m_t = c.t;
+        for (int i = 0; i < kCols; ++i) {
+            Col &k = m_c[i];
+            k.head += k.speed * spdK * dt;
+            if (k.head - k.len * m_lenK > kRows) respawn(i, false, c.energy);
+        }
+    }
+
+    void row(const FrameCtx &c, int y, float *acc) override {
+        const int r = y / kCellH, py = y % kCellH - 1;   // 字形占格内第 1~7 行
+        for (int i = 0; i < kCols; ++i) {
+            const Col &k = m_c[i];
+            if (k.head < 0) continue;
+            const int headRow = static_cast<int>(k.head);
+            if (headRow <= kRows) {
+                raster::glow(acc, y, i * kCellW + kCellW * 0.5f, headRow * kCellH + kCellH * 0.5f, 13, c.pal.primary, 0.22f * k.bright);
+            }
+            if (py < 0 || py >= 7) continue;
+            const int dist = headRow - r;
+            const float len = k.len * m_lenK;
+            if (dist < 0 || dist > len) continue;
+            const bool head = dist == 0;
+            const float f = 1 - dist / (len + 1);
+            const float inten = head ? 1.0f : f * f;
+            const float rate = head ? 9.0f : 0.6f + hash3(i, r, 62) * 1.4f;
+            const int step = static_cast<int>(m_t * rate + hash3(i, r, 61) * 10);
+            const uint8_t bits = kGlyphs[static_cast<int>(hash3(i, r, step) * kGlyphN) % kGlyphN][py];
+            if (!bits) continue;
+            const Rgb col = head ? c.pal.highlight : mix(c.pal.secondary, c.pal.primary, inten);
+            const float a = inten * k.bright;
+            float *p = acc + (i * kCellW + 1) * 3;
+            for (int bx = 0; bx < 5; ++bx, p += 3) {
+                if (!(bits & (0x10 >> bx))) continue;
+                p[0] += col.r * a;
+                p[1] += col.g * a;
+                p[2] += col.b * a;
+            }
+        }
+    }
+
+private:
+    static constexpr int kCellW = 8, kCellH = 10;
+    static constexpr int kCols = kCanvasW / kCellW;                    // 107
+    static constexpr int kRows = (kCanvasH + kCellH - 1) / kCellH;     // 15
+    struct Col {
+        float head, speed, len, bright;
+    };
+    void respawn(int i, bool initial, float energy) {
+        Col &k = m_c[i];
+        const int s = m_seed++;
+        k.speed = 5 + hash3(s, 51, 4) * 9;   // 格/秒
+        k.len = 5 + hash3(s, 52, 4) * 11;
+        k.bright = 0.45f + hash3(s, 53, 4) * 0.55f;
+        // 头部在屏幕上方随机等待后出现；人越活跃，等待越短
+        k.head = initial ? hash3(s, 55, 4) * (kRows + 16) - 8 : -hash3(s, 54, 4) * kRows * (2.2f - energy * 1.4f);
+    }
+    Col m_c[kCols];
+    float m_lenK = 1, m_t = 0;
+    int m_seed = 1;
+};
+static_assert(kCanvasW % 8 == 0, "matrix columns must tile the canvas");
+
 }  // namespace
 
 ThemeRenderer *createThemeRenderer(ThemeId id) {
@@ -534,6 +887,9 @@ ThemeRenderer *createThemeRenderer(ThemeId id) {
         case ThemeId::Wave: return new WaveRenderer();
         case ThemeId::Nebula: return new NebulaRenderer();
         case ThemeId::Blossom: return new BlossomRenderer();
+        case ThemeId::Ink: return new InkRenderer();
+        case ThemeId::Crt: return new CrtRenderer();
+        case ThemeId::Matrix: return new MatrixRenderer();
         default: return new FluidRenderer();
     }
 }
@@ -581,7 +937,7 @@ Rgb shiftHue(const Rgb &c, float deg) {
 }
 
 Palette makePalette(ThemeId theme, float hueShiftDeg) {
-    const auto idx = static_cast<size_t>(theme) < 6 ? static_cast<size_t>(theme) : 0;
+    const auto idx = static_cast<size_t>(theme) < static_cast<size_t>(ThemeId::Count) ? static_cast<size_t>(theme) : 0;
     const ThemeColors &t = kThemeColors[idx];
     Palette p;
     p.base = rgbHex(t.base);

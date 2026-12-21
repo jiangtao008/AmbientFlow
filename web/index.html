@@ -633,6 +633,12 @@ const THEMES = [
   { id: 'wave',     name: 'Wave',     zh: '暮色波浪', base: '#080611', p: '#FF7A59', s: '#8A5CFF', h: '#FFD9C9' },
   { id: 'nebula',   name: 'Nebula',   zh: '星云',     base: '#06040C', p: '#A35CFF', s: '#FF4FD8', h: '#E9D9FF' },
   { id: 'blossom',  name: 'Blossom',  zh: '少女粉',   base: '#0C0609', p: '#F4A6C6', s: '#FFC1B0', h: '#FFE6EF' },
+  { id: 'ink',      name: 'Ink',      zh: '水墨',     base: '#6A655C', p: '#C8483A', s: '#8A847A', h: '#E8E0D0',
+    g: 'linear-gradient(180deg, #605B53 0%, #6E685F 35%, #4C4842 55%, #2F2C29 75%, #0D0C0B 100%)' },
+  { id: 'crt',      name: 'CRT',      zh: '示波器',   base: '#030805', p: '#39FF7A', s: '#1E9E4A', h: '#D6FFE2',
+    g: 'radial-gradient(ellipse at 50% 50%, rgba(57,255,122,.35) 0%, transparent 60%), repeating-linear-gradient(0deg, #030805 0 2px, #06120A 2px 3px)' },
+  { id: 'matrix',   name: 'Matrix',   zh: '数字雨',   base: '#010503', p: '#00FF41', s: '#008F11', h: '#D2FFD9',
+    g: 'repeating-linear-gradient(90deg, transparent 0 6px, rgba(0,255,65,.55) 6px 8px), linear-gradient(180deg, #010503 0%, #02200A 100%)' },
 ];
 // [IANA 名称, POSIX TZ（设备 configTzTime 直接使用）, 中文名, 英文名, 偏移]
 const TZS = [
@@ -874,7 +880,7 @@ function renderSelects() {
 function renderThemes() {
   $('themes').innerHTML = THEMES.map(th => `
     <button type="button" class="theme${th.id === S.theme ? ' on' : ''}" data-id="${th.id}" aria-label="${th.name}">
-      <i style="background:radial-gradient(circle at 30% 28%, ${th.h} 0%, ${th.p} 30%, ${th.s} 70%, ${th.base} 100%)"></i>
+      <i style="background:${th.g || `radial-gradient(circle at 30% 28%, ${th.h} 0%, ${th.p} 30%, ${th.s} 70%, ${th.base} 100%)`}"></i>
       <span>${lang === 'zh' ? th.zh : th.name}</span>
     </button>`).join('');
 }

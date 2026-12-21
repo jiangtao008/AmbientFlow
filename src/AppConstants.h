@@ -56,7 +56,8 @@ constexpr uint32_t kOtaRebootDelayMs   = 1000;          // 升级成功后延迟
 // ---------- 枚举 ----------
 enum class Lang : uint8_t { Zh = 0, En = 1 };
 
-enum class ThemeId : uint8_t { Fluid = 0, Aurora, Particle, Wave, Nebula, Blossom, Count };
+// 新主题只能追加在末尾：NVS 按序号保存主题
+enum class ThemeId : uint8_t { Fluid = 0, Aurora, Particle, Wave, Nebula, Blossom, Ink, Crt, Matrix, Count };
 
 enum class PageId : uint8_t { Home = 0, Curve, Art, Info, Count, Provision = 0xFF };
 

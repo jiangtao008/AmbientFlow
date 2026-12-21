@@ -6,6 +6,7 @@
  */
 #pragma once
 #include <math.h>
+#include <stddef.h>
 #include <stdint.h>
 #include "AppConstants.h"
 
@@ -46,7 +47,11 @@ constexpr ThemeColors kThemeColors[] = {
     {0x080611, 0xFF7A59, 0x8A5CFF, 0xFFD9C9},  // Wave
     {0x06040C, 0xA35CFF, 0xFF4FD8, 0xE9D9FF},  // Nebula
     {0x0C0609, 0xF4A6C6, 0xFFC1B0, 0xFFE6EF},  // Blossom
+    {0x6A655C, 0xC8483A, 0x8A847A, 0xE8E0D0},  // Ink：灰宣纸底，主色朱砂（点缀），辅色为雾
+    {0x030805, 0x39FF7A, 0x1E9E4A, 0xD6FFE2},  // Crt：P1 荧光绿
+    {0x010503, 0x00FF41, 0x008F11, 0xD2FFD9},  // Matrix
 };
+static_assert(sizeof(kThemeColors) / sizeof(kThemeColors[0]) == static_cast<size_t>(ThemeId::Count), "palette count");
 
 void rgbToHsl(const Rgb &c, float &h, float &s, float &l);
 Rgb hslToRgb(float h, float s, float l);

@@ -1,6 +1,6 @@
 /**
  * @file ThemeRenderers.h
- * @brief 六个主题的背景生成算法（Fluid / Aurora / Particle / Wave / Nebula / Blossom，需求 4.4）
+ * @brief 九个主题的背景生成算法（Fluid / Aurora / Particle / Wave / Nebula / Blossom / Ink / Crt / Matrix，需求 4.4）
  * @author Ambient Flow
  * @date 2026-11-30
  *

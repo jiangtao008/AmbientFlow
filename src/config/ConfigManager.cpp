@@ -16,7 +16,7 @@ namespace {
 
 constexpr const char *kNs = "af";
 
-const char *const kThemeKeys[] = {"fluid", "aurora", "particle", "wave", "nebula", "blossom"};
+const char *const kThemeKeys[] = {"fluid", "aurora", "particle", "wave", "nebula", "blossom", "ink", "crt", "matrix"};
 const char *const kPageKeys[]  = {"A", "B", "C", "D"};
 const char *const kSpeedKeys[] = {"slow", "normal", "fast"};
 const char *const kSensKeys[]  = {"low", "medium", "high"};
@@ -109,7 +109,7 @@ ConfigManager &ConfigManager::instance() {
 
 const char *ConfigManager::themeKey(ThemeId t) {
     const auto i = static_cast<size_t>(t);
-    return i < 6 ? kThemeKeys[i] : kThemeKeys[0];
+    return i < static_cast<size_t>(ThemeId::Count) ? kThemeKeys[i] : kThemeKeys[0];
 }
 
 const char *ConfigManager::pageKey(PageId p) {

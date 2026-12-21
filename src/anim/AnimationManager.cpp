@@ -7,6 +7,7 @@
 #include "anim/AnimationManager.h"
 #include <esp_heap_caps.h>
 #include <string.h>
+#include "art/ArtStore.h"
 #include "config/ConfigManager.h"
 #include "display/DisplayManager.h"
 #include "ui/Layout.h"
@@ -391,6 +392,15 @@ void AnimationManager::renderFrame(uint32_t now, float dtReal) {
     if (rs.page == PageId::Curve || (trans && rs.prevPage == PageId::Curve)) prepareCurves(rs, now);
 
     const float dimK = (1 - m_dim) / 255.0f;
+    // 艺术展示页自定义图片：权重随页面过渡变化，停留在页面 C 时为 1
+    float artW = 0;
+    if (rs.page == PageId::Art) artW = trans ? pp : 1.0f;
+    else if (trans && rs.prevPage == PageId::Art) artW = 1 - pp;
+    ArtStore &art = ArtStore::instance();
+    const bool artLocked = artW > 0 && art.supported() && art.lock();
+    const uint16_t *artPx[ArtStore::kSides] = {nullptr, nullptr};
+    if (artLocked)
+        for (int s = 0; s < ArtStore::kSides; ++s) artPx[s] = art.pixels(s);
     uint16_t *dst = m_frames[1 - m_front];
     for (int y = 0; y < kCanvasH; ++y) {
         float *acc = g_acc;
@@ -442,17 +452,35 @@ void AnimationManager::renderFrame(uint32_t now, float dtReal) {
         uint16_t *out = dst + y * kCanvasW;
         const uint16_t *old = m_fadeFrom + y * kCanvasW;
         const float *bay = kBayer + ((y & 3) << 2);
+        const uint16_t *imgRow[ArtStore::kSides] = {artPx[0] ? artPx[0] + y * kPanelW : nullptr,
+                                                    artPx[1] ? artPx[1] + y * kPanelW : nullptr};
         for (int x = 0; x < kCanvasW; ++x) {
             float cr = acc[x * 3], cg = acc[x * 3 + 1], cb = acc[x * 3 + 2];
+            float d = bay[x & 3];
+            const int side = x < kPanelW ? 0 : 1;
+            if (imgRow[side]) {
+                // 图片一侧：完全静态，停留在页面 C 且无主题淡化时直接输出原始像素
+                const uint16_t p = imgRow[side][x - side * kPanelW];
+                if (artW >= 1 && tp >= 1) {
+                    out[x] = p;
+                    continue;
+                }
+                const float ir = (p >> 11) * (255.0f / 31), ig = ((p >> 5) & 0x3F) * (255.0f / 63), ib = (p & 0x1F) * (255.0f / 31);
+                cr += (ir - cr) * artW;
+                cg += (ig - cg) * artW;
+                cb += (ib - cb) * artW;
+                if (artW >= 1) d = 0;   // 主题淡化期间不抖动，图片像素保持不变
+            }
             if (tp < 1) {
                 const uint16_t o = old[x];
                 cr = ((o >> 11) * (255.0f / 31)) + (cr - (o >> 11) * (255.0f / 31)) * tp;
                 cg = (((o >> 5) & 0x3F) * (255.0f / 63)) + (cg - ((o >> 5) & 0x3F) * (255.0f / 63)) * tp;
                 cb = ((o & 0x1F) * (255.0f / 31)) + (cb - (o & 0x1F) * (255.0f / 31)) * tp;
             }
-            out[x] = toRgb565(cr, cg, cb, bay[x & 3]);
+            out[x] = toRgb565(cr, cg, cb, d);
         }
     }
+    if (artLocked) art.unlock();
 }
 
 void AnimationManager::renderBoot(float t, ThemeId theme) {

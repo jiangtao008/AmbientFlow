@@ -18,6 +18,7 @@
 #include <esp_heap_caps.h>
 #include "AppState.h"
 #include "anim/AnimationManager.h"
+#include "art/ArtStore.h"
 #include "config/ConfigManager.h"
 #include "display/DisplayManager.h"
 #include "history/HistoryManager.h"
@@ -57,6 +58,7 @@ void setup() {
     ProvisionManager::instance().begin();
     DisplayManager::instance().begin();
     DisplayManager::instance().setBrightness(cfg.brightness);
+    ArtStore::instance().begin();
     const bool animOk = AnimationManager::instance().begin();
     if (!animOk) log_e("[main] animation buffers alloc failed");
     SensorManager::instance().begin();

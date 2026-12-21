@@ -230,6 +230,22 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border: 0; bord
 /* 固件升级进度 */
 .pbar { height: 6px; border-radius: 3px; margin-top: 12px; overflow: hidden; background: rgba(255,255,255,.08); }
 .pbar i { display: block; width: 0; height: 100%; border-radius: 3px; transition: width .2s; background: linear-gradient(90deg, rgb(var(--accent-rgb)), rgb(var(--accent2-rgb))); }
+/* 艺术展示图片 */
+.artrow { display: flex; align-items: center; gap: 10px; }
+.artrow + .artrow { margin-top: 10px; }
+.artrow .lbl { flex: 1; min-width: 0; font-size: 14px; }
+.artrow .st { display: block; font-size: 12px; color: var(--faint); }
+.artrow .st.set { color: var(--ok); }
+.artrow .btn { height: 38px; padding: 0 14px; font-size: 14px; }
+.crop {
+  position: relative; width: 100%; aspect-ratio: 428 / 142; border-radius: 10px; overflow: hidden;
+  background: #000; touch-action: none; cursor: grab; outline: 1px solid var(--line2);
+}
+.crop canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.zoom { margin: 14px 0 4px; }
+#artPrev { display: block; width: 100%; aspect-ratio: 428 / 142; border-radius: 10px; outline: 1px solid var(--line2); }
+.sheet .hint + .btns, .sheet .zoom + .hint { margin-top: 12px; }
+.sheet #artMsg { min-height: 18px; margin-bottom: 14px; }
 .hint.ok { color: var(--ok); }
 .hint.bad { color: var(--err); }
 [hidden] { display: none !important; }
@@ -304,6 +320,23 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border: 0; bord
       <label for="defaultPage" data-i18n="defaultPage"></label>
       <select id="defaultPage"></select>
     </div>
+  </section>
+
+  <!-- 艺术展示图片 -->
+  <section class="card">
+    <h2><span data-i18n="art"></span></h2>
+    <input type="file" id="artFile" accept="image/*" hidden>
+    <div class="artrow">
+      <div class="lbl"><span data-i18n="artLeft"></span><span class="st" id="artSt-left"></span></div>
+      <button type="button" class="btn" id="artPick-left" data-i18n="artPick"></button>
+      <button type="button" class="btn danger" id="artClear-left" data-i18n="artClear"></button>
+    </div>
+    <div class="artrow">
+      <div class="lbl"><span data-i18n="artRight"></span><span class="st" id="artSt-right"></span></div>
+      <button type="button" class="btn" id="artPick-right" data-i18n="artPick"></button>
+      <button type="button" class="btn danger" id="artClear-right" data-i18n="artClear"></button>
+    </div>
+    <div class="hint" id="artHint"></div>
   </section>
 
   <!-- 时间 -->
@@ -503,6 +536,28 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border: 0; bord
   </div>
 </div>
 
+<!-- 艺术展示图片：裁剪与预览 -->
+<div class="mask" id="artSheet">
+  <div class="sheet">
+    <h3 id="artTitle"></h3>
+    <div id="artCropStage">
+      <div class="crop" id="artCrop"><canvas id="artCanvas"></canvas></div>
+      <input type="range" class="zoom" id="artZoom" min="0" max="1000" step="1" value="0" aria-label="zoom">
+      <div class="hint" data-i18n="artCropHint"></div>
+    </div>
+    <div id="artPrevStage" hidden>
+      <canvas id="artPrev" width="428" height="142"></canvas>
+      <div class="hint" data-i18n="artPrevHint"></div>
+    </div>
+    <div class="pbar" id="artBar" hidden><i id="artFill"></i></div>
+    <div class="hint" id="artMsg"></div>
+    <div class="btns">
+      <button type="button" class="btn" id="artNo"></button>
+      <button type="button" class="btn primary" id="artYes"></button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -563,6 +618,17 @@ const I18N = {
     cfOtaT: '升级固件', cfOtaM: '设备固件将升级为「{name}」。升级期间不要断电，完成后设备自动重启，未保存的修改会丢失。',
     eOtaType: '请选择 .bin 固件文件', eOtaSize: '文件过大，固件不能超过 7 MB', eOtaImage: '不是有效的流境固件文件',
     eOtaWrite: '写入固件失败，请重试', eOtaAbort: '上传中断，请重试',
+    art: '艺术展示图片', artLeft: '左屏', artRight: '右屏', artPick: '选择图片', artClear: '清除',
+    artSet: '已设置', artUnset: '未设置，显示主题背景',
+    artHint: '为艺术展示页的左右屏分别设置一张图片（428×142 像素），未设置的一侧显示当前主题背景。',
+    artNoPart: '当前设备的分区表不支持此功能，请先通过 USB 刷写新固件。',
+    artTitleL: '调整左屏图片', artTitleR: '调整右屏图片', artPrevT: '预览效果',
+    artCropHint: '拖动调整位置，双指、滚轮或滑块缩放。框内内容即屏幕显示内容。',
+    artPrevHint: '已按屏幕像素和色彩转换，设备上显示效果与此一致。',
+    artLowRes: '所选区域分辨率低于屏幕像素，显示可能模糊。',
+    artNext: '确定', artBack: '返回调整', artUpload: '上传', artUploading: '正在上传 {p}%', artSaving: '正在写入设备…',
+    artDone: '图片已设置', artCleared: '图片已清除', cfArtClearT: '清除图片', cfArtClearM: '清除后该屏将显示主题背景。',
+    eArtRead: '无法读取该图片，请换一张 JPG / PNG 图片', eArtUpload: '上传失败，请重试',
   },
   en: {
     subtitle: 'Device Setup',
@@ -616,6 +682,17 @@ const I18N = {
     cfOtaT: 'Update firmware', cfOtaM: 'The device will be updated with "{name}". Do not unplug it. It restarts when done and unsaved changes will be lost.',
     eOtaType: 'Please choose a .bin firmware file', eOtaSize: 'File too large. Firmware must be 7 MB or less', eOtaImage: 'Not a valid Ambient Flow firmware file',
     eOtaWrite: 'Failed to write firmware. Please try again', eOtaAbort: 'Upload interrupted. Please try again',
+    art: 'Art page images', artLeft: 'Left screen', artRight: 'Right screen', artPick: 'Choose', artClear: 'Clear',
+    artSet: 'Set', artUnset: 'Not set, showing theme background',
+    artHint: 'Set one image (428×142 px) for each screen of the Art page. A screen without an image shows the current theme background.',
+    artNoPart: 'This device’s partition table does not support images yet. Flash the new firmware over USB first.',
+    artTitleL: 'Adjust left image', artTitleR: 'Adjust right image', artPrevT: 'Preview',
+    artCropHint: 'Drag to move. Pinch, scroll or use the slider to zoom. What is inside the frame is what the screen shows.',
+    artPrevHint: 'Converted to the screen’s pixels and colors. The device shows it the same way.',
+    artLowRes: 'The selected area is smaller than the screen resolution and may look blurry.',
+    artNext: 'Next', artBack: 'Back', artUpload: 'Upload', artUploading: 'Uploading {p}%', artSaving: 'Saving to device…',
+    artDone: 'Image set', artCleared: 'Image cleared', cfArtClearT: 'Clear image', cfArtClearM: 'This screen will show the theme background.',
+    eArtRead: 'Cannot read this image. Try a JPG or PNG file', eArtUpload: 'Upload failed. Please try again',
   },
 };
 let lang = 'zh';
@@ -681,6 +758,7 @@ const DEFAULTS = {
   radar: { leaveDelay: 20, sensitivity: 'medium', maxDistance: 0 },
   sensor: { tempOffset: 0, humOffset: 0 },
   device: { name: 'AmbientFlow' },
+  art: { supported: false, left: false, right: false },   // 仅 GET；老固件不返回时视为不支持
 };
 const clone = o => JSON.parse(JSON.stringify(o));
 
@@ -718,6 +796,17 @@ const realApi = {
     const fd = new FormData(); fd.append('firmware', file, file.name);
     xhr.send(fd);
   }),
+  // 艺术展示图片：multipart 字段名即屏幕侧（left / right），内容为 428×142 RGB565 小端原始像素
+  artUpload: (side, bytes, onProgress) => new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/art');
+    xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    xhr.onload = () => { let d = {}; try { d = JSON.parse(xhr.responseText); } catch (_) {} resolve(xhr.status === 200 ? d : Object.assign({ ok: false }, d)); };
+    xhr.onerror = xhr.onabort = () => reject(new Error('network'));
+    const fd = new FormData(); fd.append(side, new Blob([bytes], { type: 'application/octet-stream' }), side + '.rgb565');
+    xhr.send(fd);
+  }),
+  artClear: side => request('/api/art/clear?side=' + side, {}),
 };
 
 // 演示模式：模拟设备接口，配置保存在 localStorage
@@ -727,6 +816,9 @@ const mockApi = (() => {
   const load = () => { try { return Object.assign(clone(DEFAULTS), JSON.parse(localStorage.getItem(KEY) || 'null') || {}); } catch (_) { return clone(DEFAULTS); } };
   const store = c => { try { localStorage.setItem(KEY, JSON.stringify(c)); } catch (_) {} };
   let cfg = load(), job = null, scanT = 0;
+  const ART_KEY = 'ambientflow.mock.art';
+  let art = (() => { try { return Object.assign({ left: false, right: false }, JSON.parse(localStorage.getItem(ART_KEY) || 'null') || {}, { supported: true }); } catch (_) { return { supported: true, left: false, right: false }; } })();
+  const storeArt = () => { try { localStorage.setItem(ART_KEY, JSON.stringify(art)); } catch (_) {} };
   const NETS = [
     { ssid: 'HomeNet', rssi: -46, secure: true }, { ssid: 'Xiaomi_1F3A', rssi: -58, secure: true },
     { ssid: 'TP-LINK_8A2C', rssi: -64, secure: true }, { ssid: 'ChinaNet-Guest', rssi: -71, secure: false },
@@ -734,7 +826,7 @@ const mockApi = (() => {
   ];
   const boot = Date.now() - (3 * 86400 + 12 * 3600 + 5 * 60) * 1000;
   return {
-    async getConfig() { await wait(250); return clone(cfg); },
+    async getConfig() { await wait(250); return Object.assign(clone(cfg), { art: clone(art) }); },
     async saveConfig(body) {
       await wait(300);
       const next = clone(body); const pw = next.wifi.password; delete next.wifi.password;
@@ -775,7 +867,12 @@ const mockApi = (() => {
       };
     },
     async reboot() { await wait(400); return { ok: true }; },
-    async reset() { await wait(400); cfg = clone(DEFAULTS); store(cfg); return { ok: true }; },
+    async reset() { await wait(400); cfg = clone(DEFAULTS); store(cfg); art.left = art.right = false; storeArt(); return { ok: true }; },
+    async artUpload(side, bytes, onProgress) {
+      for (let i = 1; i <= 10; i++) { await wait(80); onProgress(i / 10); }
+      await wait(500); art[side] = true; storeArt(); return { ok: true };
+    },
+    async artClear(side) { await wait(200); art[side] = false; storeArt(); return { ok: true }; },
     async ota(file, onProgress) {
       for (let i = 1; i <= 20; i++) { await wait(120); onProgress(i / 20); }
       await wait(800); return { ok: true };
@@ -836,7 +933,7 @@ function setLang(l) {
   document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
   setSeg('langTop', lang); setSeg('langCfg', lang);
   $('interval').querySelectorAll('button').forEach(b => { b.textContent = t('minutes', { n: b.dataset.v }); });
-  renderSelects(); renderThemes(); renderNets(); renderInfo(); updatePwHint();
+  renderSelects(); renderThemes(); renderNets(); renderInfo(); renderArt(); updatePwHint();
   $('manualBtn').textContent = S.manual ? t('manualOff') : t('manualOn');
   ['brightness', 'leaveDelay', 'tempOffset', 'humOffset'].forEach(updateRange);
   renderProviders(); updateWeatherUi();
@@ -1175,6 +1272,157 @@ async function startOta() {
   $('otaBar').hidden = true; otaLock(false);
 }
 
+/* ----- 艺术展示图片 ----- */
+// 图片在浏览器中裁剪、缩放并量化为 428×142 RGB565（小端），设备只存储原始像素
+const ART_W = 428, ART_H = 142, ART_MAX_ZOOM = 8;
+const ART = { side: null, pickSide: null, img: null, url: null, iw: 0, ih: 0, s: 1, min: 1, ox: 0, oy: 0,
+  data: null, lowRes: false, busy: false, ptrs: new Map(), pinch: null };
+function renderArt() {
+  const a = Object.assign(clone(DEFAULTS.art), S.cfg.art || {});
+  ['left', 'right'].forEach(side => {
+    const st = $('artSt-' + side);
+    st.textContent = a.supported ? t(a[side] ? 'artSet' : 'artUnset') : '';
+    st.className = 'st' + (a.supported && a[side] ? ' set' : '');
+    $('artPick-' + side).disabled = !a.supported || ART.busy;
+    $('artClear-' + side).disabled = !a.supported || !a[side] || ART.busy;
+  });
+  $('artHint').textContent = t(a.supported ? 'artHint' : 'artNoPart');
+  $('artHint').className = 'hint' + (a.supported ? '' : ' bad');
+}
+function artMsg(msg, cls) { $('artMsg').textContent = msg || ''; $('artMsg').className = 'hint' + (cls ? ' ' + cls : ''); }
+async function loadImage(file) {
+  if (window.createImageBitmap) {
+    try { const b = await createImageBitmap(file); return { src: b, w: b.width, h: b.height }; } catch (_) {}
+  }
+  const url = URL.createObjectURL(file);
+  const im = new Image(); im.src = url;
+  try { await im.decode(); } catch (e) { URL.revokeObjectURL(url); throw e; }
+  return { src: im, w: im.naturalWidth, h: im.naturalHeight, url };
+}
+function cropSize() { const r = $('artCrop').getBoundingClientRect(); return { w: r.width, h: r.height }; }
+// 缩放不小于铺满取景框，平移不露出图片边界
+function clampCrop() {
+  const { w, h } = cropSize();
+  ART.min = Math.max(w / ART.iw, h / ART.ih);
+  ART.s = Math.min(Math.max(ART.s, ART.min), ART.min * ART_MAX_ZOOM);
+  ART.ox = Math.min(0, Math.max(w - ART.iw * ART.s, ART.ox));
+  ART.oy = Math.min(0, Math.max(h - ART.ih * ART.s, ART.oy));
+}
+function drawCrop() {
+  if (!ART.img) return;
+  clampCrop();
+  const cv = $('artCanvas'), { w, h } = cropSize(), dpr = window.devicePixelRatio || 1;
+  const cw = Math.round(w * dpr), ch = Math.round(h * dpr);
+  if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.imageSmoothingQuality = 'high';
+  g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+  g.drawImage(ART.img, ART.ox, ART.oy, ART.iw * ART.s, ART.ih * ART.s);
+  $('artZoom').value = Math.round(Math.log(ART.s / ART.min) / Math.log(ART_MAX_ZOOM) * 1000);
+}
+// 以取景框内坐标 (cx, cy) 为中心缩放到 s
+function zoomAt(s, cx, cy) {
+  const k = Math.min(Math.max(s, ART.min), ART.min * ART_MAX_ZOOM) / ART.s;
+  ART.ox = cx - (cx - ART.ox) * k; ART.oy = cy - (cy - ART.oy) * k; ART.s *= k; drawCrop();
+}
+function artStage(prev) {
+  $('artCropStage').hidden = prev; $('artPrevStage').hidden = !prev;
+  $('artTitle').textContent = t(prev ? 'artPrevT' : ART.side === 'left' ? 'artTitleL' : 'artTitleR');
+  $('artNo').textContent = t(prev ? 'artBack' : 'cancel');
+  $('artYes').textContent = t(prev ? 'artUpload' : 'artNext');
+  $('artBar').hidden = true;
+  artMsg(prev && ART.lowRes ? t('artLowRes') : '', prev && ART.lowRes ? 'bad' : '');
+  if (!prev) drawCrop();
+}
+async function pickArt(side, file) {
+  if (!file) return;
+  let im = null;
+  try { im = await loadImage(file); } catch (_) {}
+  if (!im || !im.w || !im.h) { toast(t('eArtRead')); return; }
+  Object.assign(ART, { side, img: im.src, url: im.url || null, iw: im.w, ih: im.h, s: 0, ox: 0, oy: 0, data: null, lowRes: false });
+  // 初始：铺满取景框并居中
+  clampCrop();
+  const { w, h } = cropSize();
+  ART.ox = (w - ART.iw * ART.s) / 2; ART.oy = (h - ART.ih * ART.s) / 2;
+  artStage(false);
+  $('artSheet').classList.add('show');
+}
+function closeArt() {
+  $('artSheet').classList.remove('show');
+  if (ART.img && ART.img.close) ART.img.close();
+  if (ART.url) URL.revokeObjectURL(ART.url);
+  Object.assign(ART, { img: null, url: null, data: null }); ART.ptrs.clear(); ART.pinch = null;
+}
+// 取景框内容 -> 428×142：先一步缩到 428 的 2^k 倍，再逐级减半，最后 Floyd–Steinberg 抖动量化为 RGB565
+function convertArt() {
+  const { w, h } = cropSize();
+  const sx = -ART.ox / ART.s, sy = -ART.oy / ART.s, sw = w / ART.s, sh = h / ART.s;
+  ART.lowRes = sw < ART_W - 0.5 || sh < ART_H - 0.5;
+  let cw = ART_W;
+  while (cw * 2 <= sw && cw < ART_W * 8) cw *= 2;
+  let c = document.createElement('canvas'); c.width = cw; c.height = cw / ART_W * ART_H;
+  let g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+  g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(ART.img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  while (c.width > ART_W) {
+    const n = document.createElement('canvas'); n.width = c.width / 2; n.height = c.height / 2;
+    const ng = n.getContext('2d'); ng.imageSmoothingQuality = 'high'; ng.drawImage(c, 0, 0, n.width, n.height);
+    c = n;
+  }
+  const id = c.getContext('2d').getImageData(0, 0, ART_W, ART_H), px = id.data, N = ART_W * ART_H;
+  const f = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) { f[i * 3] = px[i * 4]; f[i * 3 + 1] = px[i * 4 + 1]; f[i * 3 + 2] = px[i * 4 + 2]; }
+  const out = new DataView(new ArrayBuffer(N * 2)), L = [31, 63, 31], q = [0, 0, 0];
+  for (let y = 0; y < ART_H; y++) for (let x = 0; x < ART_W; x++) {
+    const i = y * ART_W + x;
+    for (let k = 0; k < 3; k++) {
+      const v = Math.min(255, Math.max(0, f[i * 3 + k]));
+      q[k] = Math.round(v * L[k] / 255);
+      const back = q[k] * 255 / L[k], e = v - back;
+      px[i * 4 + k] = Math.round(back);
+      if (x + 1 < ART_W) f[(i + 1) * 3 + k] += e * 7 / 16;
+      if (y + 1 < ART_H) {
+        if (x > 0) f[(i + ART_W - 1) * 3 + k] += e * 3 / 16;
+        f[(i + ART_W) * 3 + k] += e * 5 / 16;
+        if (x + 1 < ART_W) f[(i + ART_W + 1) * 3 + k] += e / 16;
+      }
+    }
+    px[i * 4 + 3] = 255;
+    out.setUint16(i * 2, (q[0] << 11) | (q[1] << 5) | q[2], true);
+  }
+  $('artPrev').getContext('2d').putImageData(id, 0, 0);
+  ART.data = out.buffer;
+}
+function artLock(on) { ART.busy = on; $('artYes').disabled = $('artNo').disabled = on; renderArt(); }
+async function uploadArt() {
+  if (!ART.data || ART.busy) return;
+  artLock(true); $('artBar').hidden = false; $('artFill').style.width = '0%';
+  artMsg(t('artUploading', { p: 0 }));
+  try {
+    const r = await api.artUpload(ART.side, ART.data, p => {
+      $('artFill').style.width = (p * 100).toFixed(1) + '%';
+      artMsg(p < 1 ? t('artUploading', { p: Math.floor(p * 100) }) : t('artSaving'));
+    });
+    if (r && r.ok) {
+      S.cfg.art = Object.assign({}, S.cfg.art, { [ART.side]: true });
+      artLock(false); closeArt(); toast(t('artDone'));
+      return;
+    }
+    artMsg(t('eArtUpload'), 'bad');
+  } catch (_) { artMsg(t('eNet'), 'bad'); }
+  $('artBar').hidden = true; artLock(false);
+}
+async function clearArt(side) {
+  if (!await confirmBox(t('cfArtClearT'), t('cfArtClearM'), true)) return;
+  ART.busy = true; renderArt();
+  try {
+    const r = await api.artClear(side);
+    if (r && r.ok) { S.cfg.art = Object.assign({}, S.cfg.art, { [side]: false }); toast(t('artCleared')); }
+    else toast(t('eArtUpload'));
+  } catch (_) { toast(t('eNet')); }
+  ART.busy = false; renderArt();
+}
+
 /* ======================= 事件绑定 ======================= */
 bindSeg('langTop', setLang); bindSeg('langCfg', setLang);
 bindSeg('hour24'); bindSeg('interval');
@@ -1207,6 +1455,47 @@ $('saveBtn').onclick = save;
 $('otaPick').onclick = () => { $('otaFile').value = ''; $('otaFile').click(); };
 $('otaFile').addEventListener('change', e => pickOta(e.target.files[0]));
 $('otaBtn').onclick = startOta;
+['left', 'right'].forEach(side => {
+  $('artPick-' + side).onclick = () => { ART.pickSide = side; $('artFile').value = ''; $('artFile').click(); };
+  $('artClear-' + side).onclick = () => clearArt(side);
+});
+$('artFile').addEventListener('change', e => pickArt(ART.pickSide, e.target.files[0]));
+$('artNo').onclick = () => { if (ART.busy) return; if ($('artCropStage').hidden) artStage(false); else closeArt(); };
+$('artYes').onclick = () => {
+  if (ART.busy) return;
+  if ($('artCropStage').hidden) { uploadArt(); return; }
+  convertArt(); artStage(true);
+};
+$('artZoom').addEventListener('input', e => {
+  if (!ART.img) return;
+  const { w, h } = cropSize();
+  zoomAt(ART.min * Math.pow(ART_MAX_ZOOM, +e.target.value / 1000), w / 2, h / 2);
+});
+(() => {
+  const crop = $('artCrop');
+  const pos = e => { const r = crop.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  crop.addEventListener('pointerdown', e => {
+    if (!ART.img) return;
+    crop.setPointerCapture(e.pointerId); ART.ptrs.set(e.pointerId, pos(e)); ART.pinch = null;
+  });
+  crop.addEventListener('pointermove', e => {
+    const p = ART.ptrs.get(e.pointerId); if (!p) return;
+    const n = pos(e);
+    if (ART.ptrs.size === 1) { ART.ox += n.x - p.x; ART.oy += n.y - p.y; p.x = n.x; p.y = n.y; drawCrop(); return; }
+    p.x = n.x; p.y = n.y;
+    const [a, b] = [...ART.ptrs.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    if (ART.pinch && ART.pinch.d > 0) { ART.ox += mx - ART.pinch.mx; ART.oy += my - ART.pinch.my; zoomAt(ART.s * d / ART.pinch.d, mx, my); }
+    ART.pinch = { d, mx, my };
+  });
+  const end = e => { ART.ptrs.delete(e.pointerId); ART.pinch = null; };
+  crop.addEventListener('pointerup', end); crop.addEventListener('pointercancel', end);
+  crop.addEventListener('wheel', e => {
+    if (!ART.img) return;
+    e.preventDefault(); const p = pos(e); zoomAt(ART.s * Math.exp(-e.deltaY * 0.0015), p.x, p.y);
+  }, { passive: false });
+  addEventListener('resize', () => { if (ART.img && !$('artCropStage').hidden) drawCrop(); });
+})();
 $('rebootBtn').onclick = async () => {
   if (!await confirmBox(t('cfRebootT'), t('cfRebootM'), false)) return;
   try { await api.reboot(); toast(t('rebooting')); notifyParent({ type: 'reboot' }); } catch (_) { toast(t('eNet')); }

@@ -44,6 +44,9 @@ private:
     void handleFactoryReset();
     void handleOtaUpload();   // multipart 分块写入 Flash
     void handleOtaDone();     // 上传结束后返回结果
+    void handleArtUpload();   // 艺术展示图片：接收到 PSRAM 暂存区
+    void handleArtDone();     // 校验大小后写入 Flash
+    void handleArtClear();
     void handleNotFound();
     void sendJson(int code, const String &body);
     void touch() { m_lastActivity = millis(); }
@@ -75,6 +78,11 @@ private:
     const char *m_otaError = "no_file";   // 返回给页面的错误码
     size_t      m_otaMarkerPos = 0;      // 固件标识已匹配的字符数
     uint32_t    m_otaChunks = 0;
+    // 艺术展示图片上传
+    uint8_t    *m_artBuf = nullptr;      // PSRAM 暂存区，上传开始时分配，结束后释放
+    size_t      m_artLen = 0;
+    int         m_artSide = -1;
+    const char *m_artError = "no_file";
 };
 
 }  // namespace af

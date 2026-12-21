@@ -1,6 +1,6 @@
 /**
  * @file ProvisionManager.cpp
- * @brief 配置模式实现（含 Web 固件升级 OTA）
+ * @brief 配置模式实现（含 Web 固件升级 OTA、艺术展示图片上传）
  * @author Ambient Flow
  * @date 2026-11-30
  */
@@ -10,8 +10,10 @@
 #include <Update.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include <esp_heap_caps.h>
 #include <esp_random.h>
 #include "AppState.h"
+#include "art/ArtStore.h"
 #include "assets/web/index_html_gz.h"
 #include "config/ConfigManager.h"
 #include "net/NetworkManager.h"
@@ -51,6 +53,8 @@ const char *otaErrorCode(uint8_t err) {
 volatile int g_discReason = 0;
 volatile int g_discCount = 0;
 
+// 艺术展示图片：multipart 字段名为 left / right
+int artSide(const String &s) { return s == "left" ? 0 : s == "right" ? 1 : -1; }
 bool isAuthReason(int r) {
     return r == WIFI_REASON_AUTH_FAIL || r == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT || r == WIFI_REASON_HANDSHAKE_TIMEOUT ||
            r == WIFI_REASON_AUTH_EXPIRE || r == WIFI_REASON_802_1X_AUTH_FAILED || r == WIFI_REASON_MIC_FAILURE;
@@ -245,6 +249,8 @@ void ProvisionManager::setupRoutes() {
     g_server.on("/api/reboot", HTTP_POST, [this] { handleReboot(); });
     g_server.on("/api/factory-reset", HTTP_POST, [this] { handleFactoryReset(); });
     g_server.on("/api/ota", HTTP_POST, [this] { handleOtaDone(); }, [this] { handleOtaUpload(); });
+    g_server.on("/api/art", HTTP_POST, [this] { handleArtDone(); }, [this] { handleArtUpload(); });
+    g_server.on("/api/art/clear", HTTP_POST, [this] { handleArtClear(); });
     g_server.onNotFound([this] { handleNotFound(); });
 }
 
@@ -271,6 +277,10 @@ void ProvisionManager::handleGetConfig() {
     touch();
     JsonDocument doc;
     ConfigManager::instance().toJson(ConfigManager::instance().get(), doc);
+    const ArtStore &art = ArtStore::instance();
+    doc["art"]["supported"] = art.supported();
+    doc["art"]["left"] = art.has(0);
+    doc["art"]["right"] = art.has(1);
     String out;
     serializeJson(doc, out);
     sendJson(200, out);
@@ -391,6 +401,7 @@ void ProvisionManager::handleReboot() {
 
 void ProvisionManager::handleFactoryReset() {
     ConfigManager::instance().factoryReset();
+    ArtStore::instance().clearAll();
     sendJson(200, "{\"ok\":true}");
     m_rebootAt = millis() + 500;
 }
@@ -458,6 +469,69 @@ void ProvisionManager::handleOtaDone() {
     }
     m_otaOk = false;
     m_otaError = "no_file";
+}
+
+// ---------------- 艺术展示图片 ----------------
+
+void ProvisionManager::handleArtUpload() {
+    touch();
+    HTTPUpload &up = g_server.upload();
+    switch (up.status) {
+        case UPLOAD_FILE_START:
+            if (m_artBuf) heap_caps_free(m_artBuf);
+            m_artBuf = nullptr;
+            m_artLen = 0;
+            m_artError = nullptr;
+            m_artSide = artSide(up.name);
+            if (!ArtStore::instance().supported()) m_artError = "no_partition";
+            else if (m_artSide < 0) m_artError = "bad_side";
+            else if (!(m_artBuf = static_cast<uint8_t *>(heap_caps_malloc(ArtStore::kPixelBytes, MALLOC_CAP_SPIRAM))))
+                m_artError = "no_memory";
+            break;
+        case UPLOAD_FILE_WRITE:
+            if (m_artError) break;
+            if (m_artLen + up.currentSize > ArtStore::kPixelBytes) {
+                m_artError = "bad_size";
+                break;
+            }
+            memcpy(m_artBuf + m_artLen, up.buf, up.currentSize);
+            m_artLen += up.currentSize;
+            break;
+        case UPLOAD_FILE_END:
+            if (!m_artError && m_artLen != ArtStore::kPixelBytes) m_artError = "bad_size";
+            break;
+        case UPLOAD_FILE_ABORTED:
+            m_artError = "aborted";
+            break;
+    }
+}
+
+void ProvisionManager::handleArtDone() {
+    touch();
+    // 大小校验通过后才擦写 Flash，失败时原图片保持不变
+    const char *err = m_artError ? m_artError : !m_artBuf ? "no_file" : nullptr;
+    if (!err && !ArtStore::instance().save(m_artSide, m_artBuf)) err = "write_failed";
+    if (m_artBuf) heap_caps_free(m_artBuf);
+    m_artBuf = nullptr;
+    m_artLen = 0;
+    m_artError = "no_file";
+    if (err) {
+        log_w("[art] upload rejected: %s", err);
+        sendJson(400, String("{\"ok\":false,\"error\":\"") + err + "\"}");
+    } else {
+        sendJson(200, "{\"ok\":true}");
+    }
+}
+
+void ProvisionManager::handleArtClear() {
+    touch();
+    const int side = artSide(g_server.arg("side"));
+    if (side < 0 || !ArtStore::instance().supported()) {
+        sendJson(400, "{\"ok\":false}");
+        return;
+    }
+    ArtStore::instance().clear(side);
+    sendJson(200, "{\"ok\":true}");
 }
 
 }  // namespace af

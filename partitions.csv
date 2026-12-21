@@ -1,8 +1,11 @@
 # Name,   Type, SubType, Offset,   Size
 # 双 OTA 分区：Web 配置页上传的新固件写入另一个 app 分区，校验通过后切换启动分区。
 # otadata 必须位于 0xe000：PlatformIO 每次 USB 烧录都会把 boot_app0.bin 写到这个地址。
-# 0xE10000 之后约 1.9MB 暂未使用，留给后续数据分区。
+# art：艺术展示页自定义图片，左右屏各一个 128KB 槽位（src/art/ArtStore）。
+# 0xE50000 之后约 1.7MB 暂未使用，留给后续数据分区。
+# 修改本表后已有设备需用 USB 烧录一次，Web OTA 不会更新分区表。
 nvs,      data, nvs,     0x9000,   0x5000
 otadata,  data, ota,     0xe000,   0x2000
 app0,     app,  ota_0,   0x10000,  0x700000
 app1,     app,  ota_1,   0x710000, 0x700000
+art,      data, 0x40,    0xE10000, 0x40000

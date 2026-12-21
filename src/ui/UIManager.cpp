@@ -351,9 +351,11 @@ void UIManager::handle(const UiEvent &ev) {
         case UiEventType::Wake:
             // 唤醒后显示 Web 配置的默认页面（KEY1 切换的页面不保留）
             if (!prov) switchPage(m_cfg.defaultPage, false);
-            setTextVisible(true);
+            m_wakeAfterBoot = !AnimationManager::instance().bootDone();
+            if (!m_wakeAfterBoot) setTextVisible(true);
             break;
         case UiEventType::Sleep:
+            m_wakeAfterBoot = false;
             setTextVisible(false);
             break;
     }
@@ -597,6 +599,10 @@ void UIManager::task(void *) {
     for (;;) {
         UiEvent ev;
         while (AppState::takeUi(ev)) self.handle(ev);
+        if (self.m_wakeAfterBoot && AnimationManager::instance().bootDone()) {
+            self.m_wakeAfterBoot = false;
+            self.setTextVisible(true);
+        }
 
         const uint16_t *frame = nullptr;
         if (AnimationManager::instance().takeFrame(frame)) {

@@ -9,8 +9,10 @@
  */
 #pragma once
 #include <Arduino.h>
+#include <atomic>
 #include <freertos/semphr.h>
 #include "AppState.h"
+#include "anim/BootAnimation.h"
 #include "anim/ThemeRenderers.h"
 #include "history/HistoryManager.h"
 
@@ -27,11 +29,14 @@ public:
     const uint16_t *currentFrame() const { return m_frames[m_front]; }
     bool ready() const { return m_ready; }
     float fps() const { return m_fps; }
+    // 开机动画已结束（或未启用）；UI 在此之后才显示文字层
+    bool bootDone() const { return !m_ready || m_bootDone.load(); }
 
 private:
     AnimationManager() = default;
     void buildMasks();
     void renderFrame(uint32_t now, float dtReal);
+    void renderBoot(float t, ThemeId theme);
     void updateParams(float dt);
     void prepareCurves(const RenderState &rs, uint32_t now);
     void drawPageOverlay(PageId page, float alpha, float offsetX, int y, float *acc);
@@ -59,6 +64,11 @@ private:
     bool m_themeFading = false;
     bool m_firstFrame = true;
     bool m_ready = false;
+    // 开机动画
+    BootAnimation m_boot;
+    bool m_booting = false;
+    uint32_t m_bootT0 = 0;
+    std::atomic<bool> m_bootDone{false};
 
     // 平滑后的动画参数
     float m_speed = 1, m_ripple = 0, m_conv = 0, m_energy = 0.15f;

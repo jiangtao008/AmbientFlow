@@ -55,6 +55,7 @@ private:
     PageId m_page = PageId::Home;
     AppConfig m_cfg;
     uint32_t m_lastRefresh = 0;
+    bool m_wakeAfterBoot = false;   // 开机动画期间收到唤醒，结束后再显示文字
     uint32_t m_lastInfo = 0;
 
     // 所有文字项（语言切换时统一重新套用样式）

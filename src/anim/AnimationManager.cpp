@@ -28,6 +28,16 @@ const float kBayer[16] = {
     (15 + 0.5f) / 16 - 0.5f, (7 + 0.5f) / 16 - 0.5f,  (13 + 0.5f) / 16 - 0.5f, (5 + 0.5f) / 16 - 0.5f,
 };
 
+// 浮点 RGB 加有序抖动后量化为 RGB565（d 为 Bayer 阈值）
+inline uint16_t toRgb565(float r, float g, float b, float d) {
+    r = constrain(r + d * 8.2f, 0.0f, 255.0f);
+    g = constrain(g + d * 4.1f, 0.0f, 255.0f);
+    b = constrain(b + d * 8.2f, 0.0f, 255.0f);
+    const uint16_t r5 = static_cast<uint16_t>(r * (31.0f / 255) + 0.5f);
+    const uint16_t g6 = static_cast<uint16_t>(g * (63.0f / 255) + 0.5f);
+    const uint16_t b5 = static_cast<uint16_t>(b * (31.0f / 255) + 0.5f);
+    return static_cast<uint16_t>((r5 << 11) | (g6 << 5) | b5);
+}
 // 一行 RGB 累加缓冲（内部 RAM）
 float g_acc[kCanvasW * 3];
 float g_lowRow[LW * 3];
@@ -84,6 +94,11 @@ bool AnimationManager::begin() {
     raster::init();
     buildMasks();
     for (int i = 0; i < static_cast<int>(ThemeId::Count); ++i) m_renderers[i] = createThemeRenderer(static_cast<ThemeId>(i));
+    m_booting = m_boot.begin();
+    if (!m_booting) {
+        m_bootDone = true;
+        log_w("[anim] boot animation skipped, alloc failed");
+    }
     m_curves[0].color = rgbHex(layout::kTempColor);
     m_curves[1].color = rgbHex(layout::kHumColor);
     m_ready = true;
@@ -304,6 +319,22 @@ void AnimationManager::renderFrame(uint32_t now, float dtReal) {
     m_sensor = AppState::sensor();
     m_sys = AppState::system();
     const AppConfig cfg = ConfigManager::instance().get();
+    if (m_booting) {
+        if (m_bootT0 == 0) m_bootT0 = now ? now : 1;
+        if (now - m_bootT0 < kBootMs) {
+            renderBoot((now - m_bootT0) / 1000.0f, cfg.theme);
+            return;
+        }
+        // 开机动画结束：以最后一帧为起点交叉淡化到当前主题，并通知 UI 显示文字
+        m_booting = false;
+        m_boot.release();
+        memcpy(m_fadeFrom, m_frames[m_front], kFrameBytes);
+        m_themeFading = true;
+        m_themeFadeT0 = now;
+        m_theme = rs.theme;
+        m_firstFrame = false;
+        m_bootDone = true;
+    }
 
     // 主题切换：冻结当前显示帧，1000ms 交叉淡化
     if (rs.theme != m_theme) {
@@ -419,18 +450,22 @@ void AnimationManager::renderFrame(uint32_t now, float dtReal) {
                 cg = (((o >> 5) & 0x3F) * (255.0f / 63)) + (cg - ((o >> 5) & 0x3F) * (255.0f / 63)) * tp;
                 cb = ((o & 0x1F) * (255.0f / 31)) + (cb - (o & 0x1F) * (255.0f / 31)) * tp;
             }
-            const float d = bay[x & 3];
-            cr = constrain(cr + d * 8.2f, 0.0f, 255.0f);
-            cg = constrain(cg + d * 4.1f, 0.0f, 255.0f);
-            cb = constrain(cb + d * 8.2f, 0.0f, 255.0f);
-            const uint16_t r5 = static_cast<uint16_t>(cr * (31.0f / 255) + 0.5f);
-            const uint16_t g6 = static_cast<uint16_t>(cg * (63.0f / 255) + 0.5f);
-            const uint16_t b5 = static_cast<uint16_t>(cb * (31.0f / 255) + 0.5f);
-            out[x] = static_cast<uint16_t>((r5 << 11) | (g6 << 5) | b5);
+            out[x] = toRgb565(cr, cg, cb, bay[x & 3]);
         }
     }
 }
 
+void AnimationManager::renderBoot(float t, ThemeId theme) {
+    m_boot.update(t, makePalette(theme, 0));
+    uint16_t *dst = m_frames[1 - m_front];
+    for (int y = 0; y < kCanvasH; ++y) {
+        memset(g_acc, 0, sizeof(g_acc));
+        m_boot.row(y, g_acc);
+        uint16_t *out = dst + y * kCanvasW;
+        const float *bay = kBayer + ((y & 3) << 2);
+        for (int x = 0; x < kCanvasW; ++x) out[x] = toRgb565(g_acc[x * 3], g_acc[x * 3 + 1], g_acc[x * 3 + 2], bay[x & 3]);
+    }
+}
 void AnimationManager::task(void *) {
     auto &self = instance();
     uint32_t last = millis();
@@ -463,7 +498,7 @@ void AnimationManager::task(void *) {
         }
         // 配置页与设备信息页降帧
         const RenderState rs = AppState::render();
-        const int fps = (rs.page == PageId::Provision || rs.page == PageId::Info) ? 8 : kTargetFps;
+        const int fps = self.m_booting ? kBootFps : (rs.page == PageId::Provision || rs.page == PageId::Info) ? 8 : kTargetFps;
         const uint32_t elapsed = millis() - start;
         const uint32_t period = 1000 / fps;
         vTaskDelay(pdMS_TO_TICKS(elapsed < period ? period - elapsed : 1));

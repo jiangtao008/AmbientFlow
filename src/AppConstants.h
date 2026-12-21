@@ -33,6 +33,8 @@ constexpr uint32_t kThemeFadeMs    = 1000;
 constexpr uint32_t kValueFadeMs    = 300;
 constexpr int      kPageShiftPx    = 16;
 constexpr int      kTargetFps      = 12;
+constexpr uint32_t kBootMs         = 2200;              // 开机动画时长，之后 kThemeFadeMs 交叉淡化到主题
+constexpr int      kBootFps        = 20;                // 开机动画帧率（受 SPI 带宽限制，约 20 FPS 封顶）
 
 // ---------- 传感器与曲线 ----------
 constexpr uint32_t kSensorIntervalMs = 10 * 1000;       // 原始采样间隔

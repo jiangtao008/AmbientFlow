@@ -23,13 +23,16 @@ struct AppConfig {
     char ntp[64]      = "ntp.aliyun.com";
     bool hour24       = true;
     // 天气
-    WeatherLoc weatherLoc = WeatherLoc::Ip;  // 位置方式：IP 定位 / 地区名
+    WeatherSource weatherSource = WeatherSource::Amap;  // 天气平台
+    WeatherLoc weatherLoc = WeatherLoc::Ip;  // 位置方式：IP 定位 / 地区名 / 经纬度（须为当前平台支持的方式）
     char  city[97]    = "";      // 地区名，仅 City 模式使用；≤ 48 个字符（UTF-8 最多 4 字节/字符的保守上限内）
-    bool  hasLatLon   = false;   // 经纬度仅 Open-Meteo 使用
+    bool  hasLatLon   = false;   // 经纬度，仅 LatLon 模式使用
     float lat         = 0;
     float lon         = 0;
-    char  apiKey[65]  = "";      // 高德 Web 服务 Key
+    char  apiKeys[kWeatherSourceCount][65] = {};  // 每个平台各存一份 Key，下标为 WeatherSource
+    char  qwHost[64]  = "";      // 和风天气 API Host（控制台-设置中查看）
     uint8_t weatherInterval = 60;  // 分钟：15 / 30 / 60
+    const char *apiKey() const { return apiKeys[static_cast<size_t>(weatherSource) % kWeatherSourceCount]; }
     // MQTT 推送（无认证、mqtt://）
     bool     mqttEnabled  = false;
     char     mqttHost[64] = "";

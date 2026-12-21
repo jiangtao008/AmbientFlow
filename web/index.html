@@ -110,6 +110,7 @@ select option { background: #15161b; color: var(--text); }
   flex: 1; height: 38px; border: 0; background: none; border-radius: 9px; font-size: 14px; color: var(--dim);
   transition: background .25s, color .25s; white-space: nowrap; padding: 0 8px;
 }
+.seg button:disabled { opacity: .35; cursor: not-allowed; }
 .seg button.on { background: rgba(255,255,255,.1); color: var(--text); box-shadow: 0 1px 0 rgba(255,255,255,.06) inset; }
 .seg.small { padding: 2px; border-radius: 10px; }
 .seg.small button { height: 30px; min-width: 42px; font-size: 13px; border-radius: 8px; }
@@ -327,8 +328,14 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border: 0; bord
   <section class="card">
     <h2><span data-i18n="weather"></span></h2>
     <div class="field">
+      <label for="wsrc" data-i18n="wsrc"></label>
+      <select id="wsrc"></select>
+      <div class="hint" id="wsrcHint"></div>
+    </div>
+    <div class="field" id="f-loc">
       <label data-i18n="loc"></label>
-      <div class="seg" id="loc"><button type="button" data-v="ip" data-i18n="locIp"></button><button type="button" data-v="city" data-i18n="locCity"></button></div>
+      <div class="seg" id="loc"><button type="button" data-v="ip" data-i18n="locIp"></button><button type="button" data-v="city" data-i18n="locCity"></button><button type="button" data-v="latlon" data-i18n="locLatLon"></button></div>
+      <div class="err"></div>
     </div>
     <div class="field" id="f-city">
       <label for="city" data-i18n="city"></label>
@@ -340,10 +347,17 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border: 0; bord
       <div><label for="lon" data-i18n="lon"></label><input type="text" inputmode="decimal" id="lon" placeholder="121.47"></div>
     </div>
     <div class="err" id="e-latlon"></div>
-    <div class="field">
+    <div class="field" id="f-qwHost">
+      <label for="qwHost">API Host</label>
+      <input type="text" id="qwHost" maxlength="63" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="abcxyz.re.qweatherapi.com">
+      <div class="hint" data-i18n="qwHostHint"></div>
+      <div class="err"></div>
+    </div>
+    <div class="field" id="f-apiKey">
       <label for="apiKey">API Key</label>
-      <input type="password" id="apiKey" maxlength="96" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <div class="hint" data-i18n="apiKeyHint"></div>
+      <input type="password" id="apiKey" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="hint" id="apiKeyHint"></div>
+      <div class="err"></div>
     </div>
     <div class="field">
       <label data-i18n="interval"></label>
@@ -509,8 +523,13 @@ const I18N = {
     slow: '慢', normal: '标准', fast: '快', defaultPage: '默认页面',
     pageA: '环境主页', pageB: '当日曲线', pageC: '艺术展示', pageD: '设备信息',
     time: '时间', tz: '时区', ntp: 'NTP 服务器', hourFmt: '时间格式', h24: '24 小时制', h12: '12 小时制',
-    weather: '天气', loc: '位置方式', locIp: 'IP 定位', locCity: '地区名', city: '地区名', cityPh: '如：上海市浦东新区', lat: '纬度', lon: '经度',
-    apiKeyHint: '高德开放平台「Web 服务」Key，必填', apiKeySaved: '已保存，留空则保持不变', interval: '更新间隔', minutes: '{n} 分钟',
+    weather: '天气', wsrc: '天气平台', loc: '位置方式', locIp: 'IP 定位', locCity: '地区名', locLatLon: '经纬度', city: '地区名', cityPh: '如：上海市浦东新区', lat: '纬度', lon: '经度',
+    srcAmap: '高德', srcQWeather: '和风天气', srcSeniverse: '心知天气', srcOpenMeteo: 'Open-Meteo',
+    keyAmap: '高德开放平台「Web 服务」Key，必填', keyQWeather: '和风控制台中创建的 API KEY，必填', keySeniverse: '心知天气控制台中的私钥，必填',
+    keyOpenMeteo: '可不填：不填使用免费接口（仅限非商业使用），填写后使用商用接口',
+    hintOpenMeteo: 'Open-Meteo 免费接口仅限非商业使用', noIp: '当前平台不支持 IP 定位',
+    qwHostHint: '和风控制台「设置」中的 API Host，必填', eQwHost: '请填写有效的 API Host', eLatLonReq: '请填写纬度（-90～90）和经度（-180～180）', eKeyReq: '请填写 API Key',
+    apiKeySaved: '已保存，留空则保持不变', interval: '更新间隔', minutes: '{n} 分钟',
     mqtt: 'MQTT 推送', mqttEn: '推送温湿度与天气', on: '开启', off: '关闭', mqttHost: '服务器地址', mqttPort: '端口',
     mqttTopic: '主题', mqttTopicHint: '数据以 JSON 格式发布到该主题', mqttInterval: '推送间隔（秒，10～3600）',
     haDiscovery: 'Home Assistant 自动发现', haHint: '开启后 Home Assistant 会自动添加本设备的传感器；关闭时会删除已添加的传感器',
@@ -557,8 +576,13 @@ const I18N = {
     slow: 'Slow', normal: 'Normal', fast: 'Fast', defaultPage: 'Default page',
     pageA: 'Home', pageB: 'Today\u2019s chart', pageC: 'Art', pageD: 'Device info',
     time: 'Time', tz: 'Time zone', ntp: 'NTP server', hourFmt: 'Time format', h24: '24-hour', h12: '12-hour',
-    weather: 'Weather', loc: 'Location', locIp: 'By IP', locCity: 'By region', city: 'Region', cityPh: 'e.g. 上海市浦东新区', lat: 'Latitude', lon: 'Longitude',
-    apiKeyHint: 'AMap "Web Service" key, required', apiKeySaved: 'Saved. Leave blank to keep it.', interval: 'Update interval', minutes: '{n} min',
+    weather: 'Weather', wsrc: 'Provider', loc: 'Location', locIp: 'By IP', locCity: 'By region', locLatLon: 'Coordinates', city: 'Region', cityPh: 'e.g. 上海市浦东新区', lat: 'Latitude', lon: 'Longitude',
+    srcAmap: 'AMap', srcQWeather: 'QWeather', srcSeniverse: 'Seniverse', srcOpenMeteo: 'Open-Meteo',
+    keyAmap: 'AMap "Web Service" key, required', keyQWeather: 'API KEY created in the QWeather console, required', keySeniverse: 'Private key from the Seniverse console, required',
+    keyOpenMeteo: 'Optional. Without a key the free API is used (non-commercial only); with a key the commercial API is used',
+    hintOpenMeteo: 'The free Open-Meteo API is for non-commercial use only', noIp: 'This provider does not support IP location',
+    qwHostHint: 'API Host from QWeather console > Settings, required', eQwHost: 'Enter a valid API Host', eLatLonReq: 'Enter latitude (-90 to 90) and longitude (-180 to 180)', eKeyReq: 'Please enter the API key',
+    apiKeySaved: 'Saved. Leave blank to keep it.', interval: 'Update interval', minutes: '{n} min',
     mqtt: 'MQTT', mqttEn: 'Publish temperature, humidity & weather', on: 'On', off: 'Off', mqttHost: 'Broker address', mqttPort: 'Port',
     mqttTopic: 'Topic', mqttTopicHint: 'Data is published to this topic as JSON', mqttInterval: 'Publish interval (seconds, 10–3600)',
     haDiscovery: 'Home Assistant discovery', haHint: 'When on, Home Assistant adds this device\u2019s sensors automatically. Turning it off removes them.',
@@ -632,11 +656,20 @@ const TZS = [
   ['Australia/Sydney', 'AEST-10AEDT,M10.1.0,M3.1.0/3', '悉尼', 'Sydney', 'UTC+10'],
 ];
 const DISTANCES = [0, 1, 1.5, 2, 2.5, 3, 4, 5];
+// 天气平台：与固件 AppConstants.h 的 kWeatherSources 保持一致；新增平台在此追加一行
+const PROVIDERS = [
+  { id: 'amap',      name: 'srcAmap',      locs: ['ip', 'city', 'latlon'], keyReq: true,  host: false, key: 'keyAmap' },
+  { id: 'qweather',  name: 'srcQWeather',  locs: ['city', 'latlon'],       keyReq: true,  host: true,  key: 'keyQWeather' },
+  { id: 'seniverse', name: 'srcSeniverse', locs: ['ip', 'city', 'latlon'], keyReq: true,  host: false, key: 'keySeniverse' },
+  { id: 'openmeteo', name: 'srcOpenMeteo', locs: ['city', 'latlon'],       keyReq: false, host: false, key: 'keyOpenMeteo', hint: 'hintOpenMeteo' },
+];
+const provider = id => PROVIDERS.find(p => p.id === id) || PROVIDERS[0];
+const HOST_RE = /^[A-Za-z0-9]([A-Za-z0-9.-]{0,61}[A-Za-z0-9])?$/;
 const DEFAULTS = {
   version: 1,
   wifi: { ssid: '', hasPassword: false },
   time: { tzId: 'Asia/Shanghai', tz: 'CST-8', ntp: 'ntp.aliyun.com', hour24: true },
-  weather: { loc: 'ip', city: '', lat: null, lon: null, hasApiKey: false, interval: 60 },
+  weather: { source: 'amap', loc: 'ip', city: '', lat: null, lon: null, hasApiKey: {}, qweatherHost: '', interval: 60 },
   mqtt: { enabled: false, host: '', port: 1883, topic: 'ambientflow/a1b2/state', interval: 60, haDiscovery: true },
   display: { lang: 'zh', theme: 'fluid', brightness: 80, animSpeed: 'normal', defaultPage: 'A' },
   radar: { leaveDelay: 20, sensitivity: 'medium', maxDistance: 0 },
@@ -701,7 +734,8 @@ const mockApi = (() => {
       const next = clone(body); const pw = next.wifi.password; delete next.wifi.password;
       const key = next.weather.apiKey; delete next.weather.apiKey;
       next.wifi.hasPassword = pw === undefined ? cfg.wifi.hasPassword && next.wifi.ssid === cfg.wifi.ssid : pw.length > 0;
-      next.weather.hasApiKey = key === undefined ? cfg.weather.hasApiKey : key.length > 0;
+      next.weather.hasApiKey = Object.assign({}, cfg.weather.hasApiKey);
+      Object.keys(key || {}).forEach(k => { next.weather.hasApiKey[k] = key[k].length > 0; });
       const net = NETS.find(n => n.ssid === next.wifi.ssid);
       const fail = pw === 'wrongpass' ? 'auth' : !net && next.wifi.ssid !== cfg.wifi.ssid ? 'not_found' : null;
       job = { t0: Date.now(), fail, ssid: next.wifi.ssid, next };
@@ -749,6 +783,7 @@ const $ = id => document.getElementById(id);
 const S = {
   cfg: clone(DEFAULTS), ssid: '', secure: true, manual: false, pwTouched: false,
   networks: [], scanning: false, info: null, theme: 'fluid',
+  keys: {},                                         // 各天气平台本次输入的 Key（切换平台时暂存）
 };
 const seg = {};                                     // 分段控件当前值
 
@@ -758,7 +793,7 @@ function notifyParent(msg) { if (EMBED) try { parent.postMessage(Object.assign({
 function bindSeg(id, onChange) {
   const el = $(id);
   el.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
     setSeg(id, b.dataset.v); onChange && onChange(b.dataset.v);
   });
 }
@@ -798,7 +833,29 @@ function setLang(l) {
   renderSelects(); renderThemes(); renderNets(); renderInfo(); updatePwHint();
   $('manualBtn').textContent = S.manual ? t('manualOff') : t('manualOn');
   ['brightness', 'leaveDelay', 'tempOffset', 'humOffset'].forEach(updateRange);
-  $('apiKey').placeholder = S.cfg.weather.hasApiKey ? t('apiKeySaved') : '';
+  renderProviders(); updateWeatherUi();
+}
+/* ----- 天气平台 ----- */
+function renderProviders() {
+  const sel = $('wsrc'), cur = sel.value || S.cfg.weather.source;
+  sel.innerHTML = PROVIDERS.map(p => `<option value="${p.id}">${escapeHtml(t(p.name))}</option>`).join('');
+  sel.value = provider(cur).id;
+}
+// 按当前平台刷新位置方式可选项、Host / Key 输入框
+function updateWeatherUi(loadKey) {
+  const p = provider($('wsrc').value);
+  $('loc').querySelectorAll('button').forEach(b => {
+    const ok = p.locs.includes(b.dataset.v);
+    b.disabled = !ok; b.title = !ok && b.dataset.v === 'ip' ? t('noIp') : '';
+  });
+  if (!p.locs.includes(seg.loc)) setSeg('loc', p.locs[0]);
+  $('city').disabled = seg.loc !== 'city';
+  $('lat').disabled = $('lon').disabled = seg.loc !== 'latlon';
+  $('f-qwHost').hidden = !p.host;
+  $('wsrcHint').textContent = p.hint ? t(p.hint) : '';
+  $('apiKeyHint').textContent = t(p.key);
+  if (loadKey) $('apiKey').value = S.keys[p.id] || '';
+  $('apiKey').placeholder = (S.cfg.weather.hasApiKey || {})[p.id] ? t('apiKeySaved') : '';
 }
 
 function renderSelects() {
@@ -911,9 +968,12 @@ function fillForm(c) {
   S.cfg = c; S.ssid = c.wifi.ssid || ''; S.pwTouched = false; $('password').value = '';
   $('hdrName').textContent = c.device.name || 'AmbientFlow';
   $('tz').value = c.time.tzId; $('ntp').value = c.time.ntp; setSeg('hour24', c.time.hour24 ? '1' : '0');
-  setSeg('loc', c.weather.loc || 'ip'); $('city').value = c.weather.city || ''; $('city').disabled = seg.loc === 'ip';
+  if (typeof c.weather.hasApiKey !== 'object' || !c.weather.hasApiKey) c.weather.hasApiKey = { amap: !!c.weather.hasApiKey };
+  S.keys = {}; renderProviders(); $('wsrc').value = S.prevSrc = provider(c.weather.source).id;
+  setSeg('loc', c.weather.loc || 'ip'); $('city').value = c.weather.city || '';
   $('lat').value = c.weather.lat ?? ''; $('lon').value = c.weather.lon ?? '';
-  $('apiKey').value = ''; setSeg('interval', c.weather.interval);
+  $('qwHost').value = c.weather.qweatherHost || ''; setSeg('interval', c.weather.interval);
+  updateWeatherUi(true);
   const mq = Object.assign(clone(DEFAULTS.mqtt), c.mqtt || {});
   setSeg('mqttEn', mq.enabled ? '1' : '0'); $('mqttBody').hidden = !mq.enabled;
   $('mqttHost').value = mq.host; $('mqttPort').value = mq.port; $('mqttTopic').value = mq.topic;
@@ -948,15 +1008,23 @@ function collect() {
   let lat = null, lon = null;
   if (latS || lonS) {
     lat = Number(latS); lon = Number(lonS);
-    if (!latS || !lonS || !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) errors['f-latlon'] = t('eLatLon');
-  }
+    if (!latS || !lonS || !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+      // 非经纬度方式时输入框禁用，无效值直接丢弃，不阻止保存
+      if (seg.loc === 'latlon') errors['f-latlon'] = t('eLatLonReq'); else lat = lon = null;
+    }
+  } else if (seg.loc === 'latlon') errors['f-latlon'] = t('eLatLonReq');
   const city = $('city').value.trim();
   if (seg.loc === 'city' && !city) errors['f-city'] = t('eCityReq');
   const name = $('devName').value.trim();
   if (!name || name.length > 24) errors['f-name'] = t('eName');
 
   const tz = TZS.find(z => z[0] === $('tz').value) || TZS[0];
-  const apiKey = $('apiKey').value.trim();
+  const src = provider($('wsrc').value);
+  S.keys[src.id] = $('apiKey').value.trim();
+  const qwHost = $('qwHost').value.trim();
+  if (src.host && !HOST_RE.test(qwHost)) errors['f-qwHost'] = t('eQwHost');
+  else if (qwHost && !HOST_RE.test(qwHost)) errors['f-qwHost'] = t('eQwHost');
+  if (src.keyReq && !S.keys[src.id] && !(S.cfg.weather.hasApiKey || {})[src.id]) errors['f-apiKey'] = t('eKeyReq');
   const mqEn = seg.mqttEn === '1';
   const mqHost = $('mqttHost').value.trim(), mqTopic = $('mqttTopic').value.trim();
   const mqPortS = $('mqttPort').value.trim(), mqIntS = $('mqttInterval').value.trim();
@@ -969,18 +1037,20 @@ function collect() {
     version: 1,
     wifi,
     time: { tzId: tz[0], tz: tz[1], ntp, hour24: seg.hour24 === '1' },
-    weather: { loc: seg.loc, city, lat, lon, interval: +seg.interval },
+    weather: { source: src.id, loc: seg.loc, city, lat, lon, qweatherHost: qwHost, interval: +seg.interval },
     mqtt: { enabled: mqEn, host: mqHost, port: mqPort, topic: mqTopic, interval: mqInt, haDiscovery: seg.haDiscovery === '1' },
     display: { lang, theme: S.theme, brightness: +$('brightness').value, animSpeed: seg.animSpeed, defaultPage: $('defaultPage').value },
     radar: { leaveDelay: +$('leaveDelay').value, sensitivity: seg.sensitivity, maxDistance: +$('maxDistance').value },
     sensor: { tempOffset: Math.round(+$('tempOffset').value * 10) / 10, humOffset: +$('humOffset').value },
     device: { name },
   };
-  if (apiKey) cfg.weather.apiKey = apiKey;
+  // 只提交本次填写过 Key 的平台，其余平台的 Key 在设备上保持不变
+  const keys = {}; Object.keys(S.keys).forEach(k => { if (S.keys[k]) keys[k] = S.keys[k]; });
+  if (Object.keys(keys).length) cfg.weather.apiKey = keys;
   return { cfg, errors };
 }
 function showErrors(errors) {
-  ['f-ssid', 'f-password', 'f-ntp', 'f-city', 'f-name', 'f-mqttHost', 'f-mqttPort', 'f-mqttTopic', 'f-mqttInterval'].forEach(id => setErr(id, errors[id]));
+  ['f-ssid', 'f-password', 'f-ntp', 'f-loc', 'f-city', 'f-qwHost', 'f-apiKey', 'f-name', 'f-mqttHost', 'f-mqttPort', 'f-mqttTopic', 'f-mqttInterval'].forEach(id => setErr(id, errors[id]));
   if (['f-mqttHost', 'f-mqttPort', 'f-mqttTopic', 'f-mqttInterval'].some(id => errors[id])) $('mqttBody').hidden = false;
   const ll = errors['f-latlon']; $('f-latlon').classList.toggle('invalid', !!ll);
   $('e-latlon').textContent = ll || ''; $('e-latlon').style.display = ll ? 'block' : 'none';
@@ -1013,7 +1083,7 @@ async function save() {
     const r = await api.saveConfig(cfg);
     if (r && r.ok === false) {
       closeProgress();
-      const map = { 'wifi.ssid': 'f-ssid', 'wifi.password': 'f-password', 'time.ntp': 'f-ntp', 'weather.city': 'f-city', 'weather.lat': 'f-latlon', 'weather.lon': 'f-latlon', 'device.name': 'f-name',
+      const map = { 'wifi.ssid': 'f-ssid', 'wifi.password': 'f-password', 'time.ntp': 'f-ntp', 'weather.loc': 'f-loc', 'weather.city': 'f-city', 'weather.lat': 'f-latlon', 'weather.lon': 'f-latlon', 'weather.qweatherHost': 'f-qwHost', 'weather.apiKey': 'f-apiKey', 'device.name': 'f-name',
         'mqtt.host': 'f-mqttHost', 'mqtt.port': 'f-mqttPort', 'mqtt.topic': 'f-mqttTopic', 'mqtt.interval': 'f-mqttInterval' };
       const errs = {}; Object.keys(r.errors || {}).forEach(k => { if (map[k]) errs[map[k]] = r.errors[k]; });
       showErrors(Object.keys(errs).length ? errs : { 'f-name': t('eForm') });
@@ -1104,7 +1174,12 @@ bindSeg('langTop', setLang); bindSeg('langCfg', setLang);
 bindSeg('hour24'); bindSeg('interval');
 bindSeg('mqttEn', v => { $('mqttBody').hidden = v !== '1'; }); bindSeg('haDiscovery');
 ['mqttHost', 'mqttPort', 'mqttTopic', 'mqttInterval'].forEach(id => $(id).addEventListener('input', () => setErr('f-' + id, '')));
-bindSeg('loc', v => { $('city').disabled = v === 'ip'; setErr('f-city', ''); }); bindSeg('animSpeed'); bindSeg('sensitivity');
+bindSeg('loc', () => { updateWeatherUi(); setErr('f-loc', ''); setErr('f-city', ''); });
+$('wsrc').addEventListener('change', () => {
+  // 暂存上一个平台已输入的 Key，切回时还原
+  S.keys[provider(S.prevSrc).id] = $('apiKey').value.trim();
+  S.prevSrc = $('wsrc').value; updateWeatherUi(true); ['f-loc', 'f-qwHost', 'f-apiKey'].forEach(id => setErr(id, ''));
+}); bindSeg('animSpeed'); bindSeg('sensitivity');
 ['brightness', 'leaveDelay', 'tempOffset', 'humOffset'].forEach(id => $(id).addEventListener('input', () => updateRange(id)));
 $('themes').addEventListener('click', e => { const b = e.target.closest('.theme'); if (b) setTheme(b.dataset.id); });
 $('netList').addEventListener('click', e => { const b = e.target.closest('.net'); if (b) selectNet(S.networks[+b.dataset.i]); });

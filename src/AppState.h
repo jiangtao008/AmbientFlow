@@ -41,13 +41,13 @@ struct WeatherSnapshot {
     float       temp      = 0;
     float       hi        = 0;
     float       lo        = 0;
-    int         rainProb  = 0;      // %
-    float       wind      = 0;      // m/s
-    int         humidity  = -1;     // 室外湿度 %，-1 表示无数据（高德）
-    char        windPower[8] = "";  // 风力级别，"≤"/"≥" 已转为 "<="/">="，如 "<=3"（高德）
+    int         rainProb  = 0;      // %（仅 Open-Meteo）
+    float       wind      = 0;      // m/s（仅 Open-Meteo）
+    int         humidity  = -1;     // 室外湿度 %，-1 表示无数据（如心知免费版）
+    char        windPower[8] = "";  // 风力级别（ASCII），"≤"/"≥" 已转为 "<="/">="，如 "<=3"、"4-5"；空串表示无数据
     time_t      updatedAt = 0;      // 最近一次成功更新（本地时间戳）
     bool        lastOk    = true;   // 最近一次请求是否成功
-    bool        configured = false; // 天气参数是否已配置（高德：已填 Key，地区名模式还需填地区名）
+    bool        configured = false; // 当前平台所需参数是否齐全（见 WeatherService::configured）
 };
 
 struct NetSnapshot {

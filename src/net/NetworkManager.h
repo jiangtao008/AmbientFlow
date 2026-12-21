@@ -31,7 +31,7 @@ private:
     uint32_t m_retryAt = 0;
     uint32_t m_backoffMs = 2000;
     bool     m_wasConnected = false;
-    char     m_weatherKey[200] = "";
+    char     m_weatherKey[320] = "";
 };
 
 }  // namespace af

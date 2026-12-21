@@ -5,6 +5,7 @@
  * @date 2026-11-30
  */
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 
 #ifndef AF_FIRMWARE_VERSION
@@ -68,8 +69,29 @@ enum class Presence : uint8_t { Sleep = 0, Wakeup, Idle, Active, Leaving };
 
 // 天气状况（WMO 代码映射后）
 enum class WeatherCond : uint8_t { Sunny = 0, Cloudy, Overcast, LightRain, Rain, HeavyRain, Storm, Snow, Fog, Count };
-// 天气位置方式：IP 定位 / 地区名
-enum class WeatherLoc : uint8_t { Ip = 0, City = 1 };
+// 天气位置方式：IP 定位 / 地区名 / 经纬度
+enum class WeatherLoc : uint8_t { Ip = 0, City = 1, LatLon = 2 };
+// 天气平台；新增平台时在末尾追加，并同步 kWeatherSources、WeatherService 的实现表和 Web 页平台表
+enum class WeatherSource : uint8_t { Amap = 0, QWeather, Seniverse, OpenMeteo, Count };
+constexpr size_t kWeatherSourceCount = static_cast<size_t>(WeatherSource::Count);
+constexpr uint8_t locBit(WeatherLoc l) { return static_cast<uint8_t>(1u << static_cast<uint8_t>(l)); }
+struct WeatherSourceInfo {
+    const char *key;      // /api/config 中 weather.source 的取值
+    const char *nvsKey;   // 该平台 API Key 的 NVS 键名
+    uint8_t     locMask;  // 支持的位置方式（locBit 组合）
+    bool        keyRequired;
+    bool        hostRequired;  // 是否需要独立 API Host（和风）
+};
+inline constexpr WeatherSourceInfo kWeatherSources[kWeatherSourceCount] = {
+    {"amap", "apikey", locBit(WeatherLoc::Ip) | locBit(WeatherLoc::City) | locBit(WeatherLoc::LatLon), true, false},
+    {"qweather", "qwkey", locBit(WeatherLoc::City) | locBit(WeatherLoc::LatLon), true, true},
+    {"seniverse", "snkey", locBit(WeatherLoc::Ip) | locBit(WeatherLoc::City) | locBit(WeatherLoc::LatLon), true, false},
+    {"openmeteo", "omkey", locBit(WeatherLoc::City) | locBit(WeatherLoc::LatLon), false, false},
+};
+inline const WeatherSourceInfo &weatherSourceInfo(WeatherSource s) {
+    const auto i = static_cast<size_t>(s);
+    return kWeatherSources[i < kWeatherSourceCount ? i : 0];
+}
 
 // 配置模式状态（屏幕与 /api/status 共用）
 enum class ProvState : uint8_t { Waiting = 0, PhoneConnected, Saving, Connecting, Success, Failed };

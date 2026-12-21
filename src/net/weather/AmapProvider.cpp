@@ -1,21 +1,19 @@
 /**
- * @file AmapWeatherManager.cpp
+ * @file AmapProvider.cpp
  * @brief 高德天气请求实现
  * @author Ambient Flow
- * @date 2026-12-16
+ * @date 2026-12-21
  *
  * 高德返回的数字字段为字符串（如 "temperature":"25"），统一按字符串读取后再转换。
- * IP 定位失败时 adcode / city 返回空数组 []，按“非空字符串”判断是否有效。
+ * 定位失败时 adcode / city 返回空数组 []，按“非空字符串”判断是否有效。
  */
-#include "net/AmapWeatherManager.h"
-#include <HTTPClient.h>
-#include <WiFiClientSecure.h>
+#include "net/weather/AmapProvider.h"
 #include <algorithm>
-#include "AppState.h"
+#include "net/weather/WeatherHttp.h"
 namespace af {
 namespace {
-constexpr uint32_t kRetryMs[] = {60 * 1000, 120 * 1000, 300 * 1000};  // 失败退避：1 / 2 / 5 分钟
-constexpr uint32_t kHttpTimeoutMs = 8000;
+using weather_http::str;
+using weather_http::urlEncode;
 constexpr const char *kBase = "https://restapi.amap.com";
 // 天气现象关键字，从上往下匹配，先命中者生效（UTF-8 转义，避免源码中出现中文字面量）
 struct CondRule {
@@ -39,95 +37,30 @@ const CondRule kCondRules[] = {
     {"\xE6\x99\xB4", WeatherCond::Sunny},                  // 晴
     {"\xE4\xBA\x91", WeatherCond::Cloudy},                 // 云
 };
-// 高德字段可能是字符串、空数组或缺失，统一取非空字符串，否则返回 ""
-const char *str(JsonVariantConst v) {
-    const char *s = v.is<const char *>() ? v.as<const char *>() : nullptr;
-    return s ? s : "";
-}
-String urlEncode(const char *s) {
-    static const char *hex = "0123456789ABCDEF";
-    String out;
-    for (; *s; ++s) {
-        const uint8_t c = static_cast<uint8_t>(*s);
-        if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
-            out += static_cast<char>(c);
-        } else {
-            out += '%';
-            out += hex[c >> 4];
-            out += hex[c & 0x0F];
-        }
+const char *locName(WeatherLoc l) {
+    switch (l) {
+        case WeatherLoc::City: return "city";
+        case WeatherLoc::LatLon: return "latlon";
+        default: return "ip";
     }
-    return out;
 }
 }  // namespace
-AmapWeatherManager &AmapWeatherManager::instance() {
-    static AmapWeatherManager s;
-    return s;
-}
-WeatherCond AmapWeatherManager::mapText(const char *text) {
+WeatherCond AmapProvider::mapText(const char *text) {
     if (!text) return WeatherCond::Cloudy;
     for (const CondRule &r : kCondRules)
         if (strstr(text, r.key)) return r.cond;
     return WeatherCond::Cloudy;
 }
-void AmapWeatherManager::tick(bool connected, const AppConfig &cfg) {
-    const bool configured = cfg.apiKey[0] && (cfg.weatherLoc == WeatherLoc::Ip || cfg.city[0]);
-    {
-        WeatherSnapshot s = AppState::weather();
-        if (s.configured != configured) {
-            s.configured = configured;
-            AppState::setWeather(s);
-        }
-    }
-    if (!connected || !configured) return;
-    if (m_nextMs && static_cast<int32_t>(millis() - m_nextMs) < 0) return;
-    WeatherSnapshot s = AppState::weather();
-    const bool hadData = s.valid;
-    if (resolveAdcode(cfg) && fetchLive(cfg, s)) {
-        // 预报失败不影响本次刷新：最高 / 最低沿用上次的值，首次则用当前温度
-        if (!fetchForecast(cfg, s) && !hadData) s.hi = s.lo = s.temp;
-        s.valid = true;
-        s.lastOk = true;
-        s.configured = true;
-        s.updatedAt = ::time(nullptr);
-        AppState::setWeather(s);
-        log_i("[amap] %s %.0fC hum %d%% wind %s hi %.0f lo %.0f", m_adcode, s.temp, s.humidity, s.windPower, s.hi, s.lo);
-        m_failStep = 0;
-        m_nextMs = millis() + cfg.weatherInterval * 60UL * 1000UL;
-    } else {
-        // 失败时保留最后一次有效数据，按退避间隔重试
-        s = AppState::weather();
-        s.lastOk = false;
-        AppState::setWeather(s);
-        m_nextMs = millis() + kRetryMs[m_failStep];
-        if (m_failStep < 2) ++m_failStep;
-    }
-    if (m_nextMs == 0) m_nextMs = 1;
+bool AmapProvider::fetch(const AppConfig &cfg, WeatherSnapshot &s, bool &forecastOk) {
+    if (!resolveAdcode(cfg) || !fetchLive(cfg, s)) return false;
+    forecastOk = fetchForecast(cfg, s);
+    return true;
 }
-bool AmapWeatherManager::getJson(const String &url, JsonDocument &filter, JsonDocument &doc) {
-    WiFiClientSecure client;
-    client.setInsecure();   // 仅用于保护 Key 不被明文传输
-    HTTPClient http;
-    http.setTimeout(kHttpTimeoutMs);
-    http.setConnectTimeout(kHttpTimeoutMs);
-    http.useHTTP10(true);
-    if (!http.begin(client, url)) return false;
-    const int code = http.GET();
-    if (code != HTTP_CODE_OK) {
-        log_w("[amap] http %d", code);
-        http.end();
-        return false;
-    }
-    const String body = http.getString();
-    http.end();
+bool AmapProvider::getJson(const String &url, JsonDocument &filter, JsonDocument &doc) {
     filter["status"] = true;
     filter["info"] = true;
     filter["infocode"] = true;
-    const auto err = deserializeJson(doc, body, DeserializationOption::Filter(filter));
-    if (err != DeserializationError::Ok) {
-        log_w("[amap] parse failed: %s", err.c_str());
-        return false;
-    }
+    if (!weather_http::getJson("amap", url, filter, doc)) return false;
     // HTTP 200 不代表成功：Key 无效、超限等情况通过 status / infocode 返回
     if (strcmp(str(doc["status"]), "1") != 0) {
         log_w("[amap] api error %s %s", str(doc["infocode"]), str(doc["info"]));
@@ -135,32 +68,38 @@ bool AmapWeatherManager::getJson(const String &url, JsonDocument &filter, JsonDo
     }
     return true;
 }
-bool AmapWeatherManager::resolveAdcode(const AppConfig &cfg) {
+bool AmapProvider::resolveAdcode(const AppConfig &cfg) {
     if (m_adcode[0]) return true;
-    const String key = urlEncode(cfg.apiKey);
+    const String key = urlEncode(cfg.apiKey());
     JsonDocument filter, doc;
     const char *adcode = "";
-    if (cfg.weatherLoc == WeatherLoc::Ip) {
-        filter["adcode"] = true;
-        filter["city"] = true;
-        if (!getJson(String(kBase) + "/v3/ip?output=JSON&key=" + key, filter, doc)) return false;
-        adcode = str(doc["adcode"]);
-    } else {
+    if (cfg.weatherLoc == WeatherLoc::City) {
         filter["geocodes"][0]["adcode"] = true;
         if (!getJson(String(kBase) + "/v3/geocode/geo?output=JSON&address=" + urlEncode(cfg.city) + "&key=" + key, filter,
                      doc))
             return false;
         adcode = str(doc["geocodes"][0]["adcode"]);
+    } else if (cfg.weatherLoc == WeatherLoc::LatLon) {
+        // 高德坐标格式为“经度,纬度”
+        filter["regeocode"]["addressComponent"]["adcode"] = true;
+        const String loc = String(cfg.lon, 6) + "," + String(cfg.lat, 6);
+        if (!getJson(String(kBase) + "/v3/geocode/regeo?output=JSON&location=" + loc + "&key=" + key, filter, doc))
+            return false;
+        adcode = str(doc["regeocode"]["addressComponent"]["adcode"]);
+    } else {
+        filter["adcode"] = true;
+        if (!getJson(String(kBase) + "/v3/ip?output=JSON&key=" + key, filter, doc)) return false;
+        adcode = str(doc["adcode"]);
     }
     if (!adcode[0]) {
-        log_w("[amap] %s locate failed: no adcode", cfg.weatherLoc == WeatherLoc::Ip ? "ip" : "city");
+        log_w("[amap] %s locate failed: no adcode", locName(cfg.weatherLoc));
         return false;
     }
     strlcpy(m_adcode, adcode, sizeof(m_adcode));
     log_i("[amap] adcode %s", m_adcode);
     return true;
 }
-bool AmapWeatherManager::fetchLive(const AppConfig &cfg, WeatherSnapshot &s) {
+bool AmapProvider::fetchLive(const AppConfig &cfg, WeatherSnapshot &s) {
     JsonDocument filter, doc;
     JsonObject f = filter["lives"][0].to<JsonObject>();
     f["weather"] = true;
@@ -168,7 +107,7 @@ bool AmapWeatherManager::fetchLive(const AppConfig &cfg, WeatherSnapshot &s) {
     f["humidity"] = true;
     f["windpower"] = true;
     const String url = String(kBase) + "/v3/weather/weatherInfo?extensions=base&output=JSON&city=" + m_adcode +
-                       "&key=" + urlEncode(cfg.apiKey);
+                       "&key=" + urlEncode(cfg.apiKey());
     if (!getJson(url, filter, doc)) return false;
     JsonVariantConst live = doc["lives"][0];
     const char *temp = str(live["temperature"]);
@@ -197,13 +136,13 @@ bool AmapWeatherManager::fetchLive(const AppConfig &cfg, WeatherSnapshot &s) {
     s.windPower[n] = '\0';
     return true;
 }
-bool AmapWeatherManager::fetchForecast(const AppConfig &cfg, WeatherSnapshot &s) {
+bool AmapProvider::fetchForecast(const AppConfig &cfg, WeatherSnapshot &s) {
     JsonDocument filter, doc;
     JsonObject f = filter["forecasts"][0]["casts"][0].to<JsonObject>();
     f["daytemp"] = true;
     f["nighttemp"] = true;
     const String url = String(kBase) + "/v3/weather/weatherInfo?extensions=all&output=JSON&city=" + m_adcode +
-                       "&key=" + urlEncode(cfg.apiKey);
+                       "&key=" + urlEncode(cfg.apiKey());
     if (!getJson(url, filter, doc)) return false;
     JsonVariantConst today = doc["forecasts"][0]["casts"][0];
     const char *day = str(today["daytemp"]);

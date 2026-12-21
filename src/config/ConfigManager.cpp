@@ -20,11 +20,11 @@ const char *const kThemeKeys[] = {"fluid", "aurora", "particle", "wave", "nebula
 const char *const kPageKeys[]  = {"A", "B", "C", "D"};
 const char *const kSpeedKeys[] = {"slow", "normal", "fast"};
 const char *const kSensKeys[]  = {"low", "medium", "high"};
-const char *const kLocKeys[]   = {"ip", "city"};
+const char *const kLocKeys[]   = {"ip", "city", "latlon"};
 const float kMaxDistances[]    = {0, 1, 1.5f, 2, 2.5f, 3, 4, 5};
 
 // Web 页面校验提示（由浏览器显示，不经过设备字库）
-enum class Err { Ssid, Password, Tz, Ntp, City, CityRequired, LatLon, Interval, Invalid, Brightness, LeaveDelay, TempOffset, HumOffset, Name,
+enum class Err { Ssid, Password, Tz, Ntp, City, CityRequired, LatLon, LatLonRequired, LocUnsupported, QwHost, Interval, Invalid, Brightness, LeaveDelay, TempOffset, HumOffset, Name,
                  MqttHost, MqttPort, MqttTopic, MqttInterval };
 struct ErrText {
     const char *zh;
@@ -38,6 +38,9 @@ const ErrText kErrors[] = {
     {"地区名最多 48 个字符", "Region name must be at most 48 characters"},
     {"请填写地区名", "Region name is required"},
     {"经纬度需同时填写，纬度 -90～90，经度 -180～180", "Latitude (-90~90) and longitude (-180~180) are both required"},
+    {"请填写经纬度", "Latitude and longitude are required"},
+    {"当前天气平台不支持该位置方式", "This location mode is not supported by the selected provider"},
+    {"请填写有效的 API Host", "Enter a valid API Host"},
     {"更新间隔只能是 15 / 30 / 60 分钟", "Interval must be 15 / 30 / 60 minutes"},
     {"取值无效", "Invalid value"},
     {"亮度范围为 10%～100%", "Brightness must be 10%-100%"},
@@ -147,13 +150,19 @@ void ConfigManager::load() {
     if (!validHost(c.ntp)) copyStr(c.ntp, "ntp.aliyun.com");
     c.hour24 = p.getBool("h24", true);
 
-    c.weatherLoc = p.getUChar("wloc", 0) == 1 ? WeatherLoc::City : WeatherLoc::Ip;
+    const uint8_t wsrc = p.getUChar("wsrc", 0);
+    c.weatherSource = wsrc < kWeatherSourceCount ? static_cast<WeatherSource>(wsrc) : WeatherSource::Amap;
+    const uint8_t wloc = p.getUChar("wloc", 0);
+    c.weatherLoc = wloc <= 2 ? static_cast<WeatherLoc>(wloc) : WeatherLoc::Ip;
     if (p.isKey("city")) p.getString("city", c.city, sizeof(c.city));
     c.hasLatLon = p.getBool("hasll", false);
     c.lat = p.getFloat("lat", 0);
     c.lon = p.getFloat("lon", 0);
     if (c.hasLatLon && (fabsf(c.lat) > 90 || fabsf(c.lon) > 180)) c.hasLatLon = false;
-    if (p.isKey("apikey")) p.getString("apikey", c.apiKey, sizeof(c.apiKey));
+    for (size_t i = 0; i < kWeatherSourceCount; ++i)
+        if (p.isKey(kWeatherSources[i].nvsKey)) p.getString(kWeatherSources[i].nvsKey, c.apiKeys[i], sizeof(c.apiKeys[i]));
+    if (p.isKey("qwhost")) p.getString("qwhost", c.qwHost, sizeof(c.qwHost));
+    if (c.qwHost[0] && !validHost(c.qwHost)) c.qwHost[0] = '\0';
     const uint8_t wint = p.getUChar("wint", 60);
     c.weatherInterval = (wint == 15 || wint == 30 || wint == 60) ? wint : 60;
 
@@ -217,7 +226,8 @@ void ConfigManager::save(const AppConfig &o, const AppConfig &c) {
     str("tz", o.tz, c.tz);
     str("ntp", o.ntp, c.ntp);
     str("city", o.city, c.city);
-    str("apikey", o.apiKey, c.apiKey);
+    for (size_t i = 0; i < kWeatherSourceCount; ++i) str(kWeatherSources[i].nvsKey, o.apiKeys[i], c.apiKeys[i]);
+    str("qwhost", o.qwHost, c.qwHost);
     str("mqhost", o.mqttHost, c.mqttHost);
     str("mqtopic", o.mqttTopic, c.mqttTopic);
     str("name", o.deviceName, c.deviceName);
@@ -225,6 +235,7 @@ void ConfigManager::save(const AppConfig &o, const AppConfig &c) {
     if (o.hasLatLon != c.hasLatLon) p.putBool("hasll", c.hasLatLon);
     if (o.lat != c.lat) p.putFloat("lat", c.lat);
     if (o.lon != c.lon) p.putFloat("lon", c.lon);
+    if (o.weatherSource != c.weatherSource) p.putUChar("wsrc", static_cast<uint8_t>(c.weatherSource));
     if (o.weatherLoc != c.weatherLoc) p.putUChar("wloc", static_cast<uint8_t>(c.weatherLoc));
     if (o.weatherInterval != c.weatherInterval) p.putUChar("wint", c.weatherInterval);
     if (o.mqttEnabled != c.mqttEnabled) p.putBool("mqen", c.mqttEnabled);
@@ -316,6 +327,7 @@ void ConfigManager::toJson(const AppConfig &c, JsonDocument &doc) {
     time["ntp"] = c.ntp;
     time["hour24"] = c.hour24;
     JsonObject weather = doc["weather"].to<JsonObject>();
+    weather["source"] = weatherSourceInfo(c.weatherSource).key;
     weather["loc"] = kLocKeys[static_cast<int>(c.weatherLoc)];
     weather["city"] = c.city;
     if (c.hasLatLon) {
@@ -325,7 +337,9 @@ void ConfigManager::toJson(const AppConfig &c, JsonDocument &doc) {
         weather["lat"] = nullptr;
         weather["lon"] = nullptr;
     }
-    weather["hasApiKey"] = c.apiKey[0] != '\0';
+    JsonObject hasKey = weather["hasApiKey"].to<JsonObject>();  // 按平台输出，不输出 Key 明文
+    for (size_t i = 0; i < kWeatherSourceCount; ++i) hasKey[kWeatherSources[i].key] = c.apiKeys[i][0] != '\0';
+    weather["qweatherHost"] = c.qwHost;
     weather["interval"] = c.weatherInterval;
 
     JsonObject mqtt = doc["mqtt"].to<JsonObject>();
@@ -390,8 +404,19 @@ bool ConfigManager::fromJson(JsonVariantConst in, const AppConfig &base, AppConf
 
     // ---- 天气 ----
     JsonVariantConst weather = in["weather"];
-    const int loc = indexOf(kLocKeys, weather["loc"] | kLocKeys[static_cast<int>(base.weatherLoc)]);  // 不传保持不变
+    // 平台、位置方式不传表示保持不变
+    int src = -1;
+    {
+        const char *srcKey = weather["source"] | weatherSourceInfo(base.weatherSource).key;
+        for (size_t i = 0; i < kWeatherSourceCount; ++i)
+            if (strcmp(kWeatherSources[i].key, srcKey) == 0) src = static_cast<int>(i);
+    }
+    if (src < 0) fail("weather.source", Err::Invalid);
+    else out.weatherSource = static_cast<WeatherSource>(src);
+    const WeatherSourceInfo &srcInfo = weatherSourceInfo(out.weatherSource);
+    const int loc = indexOf(kLocKeys, weather["loc"] | kLocKeys[static_cast<int>(base.weatherLoc)]);
     if (loc < 0) fail("weather.loc", Err::Invalid);
+    else if (src >= 0 && !(srcInfo.locMask & locBit(static_cast<WeatherLoc>(loc)))) fail("weather.loc", Err::LocUnsupported);
     else out.weatherLoc = static_cast<WeatherLoc>(loc);
     const char *city = weather["city"] | "";
     if (utf8Chars(city) > 48 || strlen(city) >= sizeof(out.city)) fail("weather.city", Err::City);
@@ -400,6 +425,10 @@ bool ConfigManager::fromJson(JsonVariantConst in, const AppConfig &base, AppConf
     const bool latNull = weather["lat"].isNull(), lonNull = weather["lon"].isNull();
     if (latNull && lonNull) {
         out.hasLatLon = false;
+        if (loc == static_cast<int>(WeatherLoc::LatLon)) {
+            fail("weather.lat", Err::LatLonRequired);
+            fail("weather.lon", Err::LatLonRequired);
+        }
     } else if (latNull != lonNull || !weather["lat"].is<float>() || !weather["lon"].is<float>()) {
         fail("weather.lat", Err::LatLon);
         fail("weather.lon", Err::LatLon);
@@ -414,11 +443,22 @@ bool ConfigManager::fromJson(JsonVariantConst in, const AppConfig &base, AppConf
             out.lon = lon;
         }
     }
-    if (!weather["apiKey"].isNull()) {
-        const char *key = weather["apiKey"] | "";
-        if (strlen(key) >= sizeof(out.apiKey)) fail("weather.apiKey", Err::Invalid);
-        else copyStr(out.apiKey, key);
+    // apiKey 为对象，只包含本次要修改的平台；不出现的平台保持不变，空串表示清除
+    JsonObjectConst keys = weather["apiKey"].as<JsonObjectConst>();
+    for (JsonPairConst kv : keys) {
+        int i = -1;
+        for (size_t j = 0; j < kWeatherSourceCount; ++j)
+            if (strcmp(kWeatherSources[j].key, kv.key().c_str()) == 0) i = static_cast<int>(j);
+        const char *key = kv.value().is<const char *>() ? kv.value().as<const char *>() : nullptr;
+        if (i < 0 || !key || strlen(key) >= sizeof(out.apiKeys[0])) fail("weather.apiKey", Err::Invalid);
+        else copyStr(out.apiKeys[i], key);
     }
+    if (!weather["qweatherHost"].isNull()) {  // 不传表示保持不变
+        const char *host = weather["qweatherHost"] | "";
+        if (host[0] && !validHost(host)) fail("weather.qweatherHost", Err::QwHost);
+        else copyStr(out.qwHost, host);
+    }
+    if (srcInfo.hostRequired && !out.qwHost[0]) fail("weather.qweatherHost", Err::QwHost);
     const int interval = weather["interval"] | 60;
     if (interval != 15 && interval != 30 && interval != 60) fail("weather.interval", Err::Interval);
     else out.weatherInterval = static_cast<uint8_t>(interval);

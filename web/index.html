@@ -377,7 +377,7 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border: 0; bord
       </div>
       <div class="field" id="f-mqttInterval">
         <label for="mqttInterval" data-i18n="mqttInterval"></label>
-        <input type="number" id="mqttInterval" min="3" max="3600" step="1" inputmode="numeric" placeholder="60">
+        <input type="number" id="mqttInterval" min="10" max="3600" step="1" inputmode="numeric" placeholder="60">
         <div class="err"></div>
       </div>
       <div class="field">
@@ -512,9 +512,9 @@ const I18N = {
     weather: '天气', loc: '位置方式', locIp: 'IP 定位', locCity: '地区名', city: '地区名', cityPh: '如：上海市浦东新区', lat: '纬度', lon: '经度',
     apiKeyHint: '高德开放平台「Web 服务」Key，必填', apiKeySaved: '已保存，留空则保持不变', interval: '更新间隔', minutes: '{n} 分钟',
     mqtt: 'MQTT 推送', mqttEn: '推送温湿度与天气', on: '开启', off: '关闭', mqttHost: '服务器地址', mqttPort: '端口',
-    mqttTopic: '主题', mqttTopicHint: '数据以 JSON 格式发布到该主题', mqttInterval: '推送间隔（秒，3～3600）',
+    mqttTopic: '主题', mqttTopicHint: '数据以 JSON 格式发布到该主题', mqttInterval: '推送间隔（秒，10～3600）',
     haDiscovery: 'Home Assistant 自动发现', haHint: '开启后 Home Assistant 会自动添加本设备的传感器；关闭时会删除已添加的传感器',
-    eMqttHost: '请输入有效的服务器地址', eMqttPort: '端口范围为 1～65535', eMqttTopic: '主题为 1～127 字节，不能包含 + 或 #', eMqttInt: '推送间隔范围为 3～3600 秒',
+    eMqttHost: '请输入有效的服务器地址', eMqttPort: '端口范围为 1～65535', eMqttTopic: '主题为 1～127 字节，不能包含 + 或 #', eMqttInt: '推送间隔范围为 10～3600 秒',
     iMqtt: 'MQTT', mqDisabled: '未启用', mqConnecting: '连接中', mqConnected: '已连接', mqError: '连接失败',
     radar: '人体感应', leaveDelay: '无人熄屏延时', sensitivity: '运动灵敏度', low: '低', medium: '中', high: '高',
     maxDistance: '最大检测距离', distDefault: '雷达默认', seconds: '{n} 秒',
@@ -560,9 +560,9 @@ const I18N = {
     weather: 'Weather', loc: 'Location', locIp: 'By IP', locCity: 'By region', city: 'Region', cityPh: 'e.g. 上海市浦东新区', lat: 'Latitude', lon: 'Longitude',
     apiKeyHint: 'AMap "Web Service" key, required', apiKeySaved: 'Saved. Leave blank to keep it.', interval: 'Update interval', minutes: '{n} min',
     mqtt: 'MQTT', mqttEn: 'Publish temperature, humidity & weather', on: 'On', off: 'Off', mqttHost: 'Broker address', mqttPort: 'Port',
-    mqttTopic: 'Topic', mqttTopicHint: 'Data is published to this topic as JSON', mqttInterval: 'Publish interval (seconds, 3–3600)',
+    mqttTopic: 'Topic', mqttTopicHint: 'Data is published to this topic as JSON', mqttInterval: 'Publish interval (seconds, 10–3600)',
     haDiscovery: 'Home Assistant discovery', haHint: 'When on, Home Assistant adds this device\u2019s sensors automatically. Turning it off removes them.',
-    eMqttHost: 'Enter a valid broker address', eMqttPort: 'Port must be 1–65535', eMqttTopic: 'Topic must be 1–127 bytes without + or #', eMqttInt: 'Interval must be 3–3600 seconds',
+    eMqttHost: 'Enter a valid broker address', eMqttPort: 'Port must be 1–65535', eMqttTopic: 'Topic must be 1–127 bytes without + or #', eMqttInt: 'Interval must be 10–3600 seconds',
     iMqtt: 'MQTT', mqDisabled: 'Off', mqConnecting: 'Connecting', mqConnected: 'Connected', mqError: 'Failed',
     radar: 'Presence', leaveDelay: 'Screen-off delay', sensitivity: 'Motion sensitivity', low: 'Low', medium: 'Medium', high: 'High',
     maxDistance: 'Max detection distance', distDefault: 'Radar default', seconds: '{n} s',
@@ -964,7 +964,7 @@ function collect() {
   if (mqHost ? !/^[A-Za-z0-9]([A-Za-z0-9.-]{0,61}[A-Za-z0-9])?$/.test(mqHost) : mqEn) errors['f-mqttHost'] = t('eMqttHost');
   if (!(mqPort >= 1 && mqPort <= 65535)) errors['f-mqttPort'] = t('eMqttPort');
   if (mqTopic ? byteLen(mqTopic) > 127 || /[+#]/.test(mqTopic) : mqEn) errors['f-mqttTopic'] = t('eMqttTopic');
-  if (!(mqInt >= 3 && mqInt <= 3600)) errors['f-mqttInterval'] = t('eMqttInt');
+  if (!(mqInt >= 10 && mqInt <= 3600)) errors['f-mqttInterval'] = t('eMqttInt');
   const cfg = {
     version: 1,
     wifi,

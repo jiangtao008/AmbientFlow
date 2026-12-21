@@ -35,7 +35,7 @@ struct AppConfig {
     char     mqttHost[64] = "";
     uint16_t mqttPort     = 1883;
     char     mqttTopic[128] = "";    // 为空时由 ConfigManager 补默认值 ambientflow/<MAC 后 4 位>/state
-    uint16_t mqttInterval = 60;      // 秒：3～3600
+    uint16_t mqttInterval = 60;      // 秒：10～3600
     bool     haDiscovery  = true;    // Home Assistant 自动发现
     // 显示
     Lang      lang        = Lang::Zh;

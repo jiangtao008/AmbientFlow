@@ -15,7 +15,7 @@
 | D6 | 单主题、JSON 格式；QoS 0、不保留，页面不可配 |
 | D7 | 无认证、无 TLS，只用 `mqtt://`。服务器地址分“主机”“端口”两个输入框 |
 | D8 | Client ID 固定为 `AmbientFlow-XXXX`（MAC 后 4 位，与热点名一致），页面不可改 |
-| D9 | 推送间隔 3～3600 秒自由填写，默认 60 秒。传感器每 10 秒采样一次，间隔小于 10 秒时连续几次的数值相同 |
+| D9 | 推送间隔 10～3600 秒自由填写，默认 60 秒（下限与传感器 10 秒采样间隔一致） |
 | D10 | Home Assistant 自动发现可在页面开关，默认开启；发现前缀固定为 `homeassistant` |
 | D11 | 连接状态只在 Web 页“设备信息”中显示，设备屏幕不显示，不新增字库字形 |
 
@@ -31,7 +31,7 @@
 | `mqtt.host` | string | 主机名或 IPv4，≤ 63 字符（字母、数字、`.`、`-`）；启用时必填 | 空 |
 | `mqtt.port` | int | 1～65535 | 1883 |
 | `mqtt.topic` | string | 1～127 字节，不含 `+`、`#`；启用时必填；未启用时提交空串保持原值 | `ambientflow/<MAC 后 4 位小写>/state` |
-| `mqtt.interval` | int | 3～3600（秒） | 60 |
+| `mqtt.interval` | int | 10～3600（秒） | 60 |
 | `mqtt.haDiscovery` | bool | Home Assistant 自动发现 | true |
 
 - NVS 键：`mqen`、`mqhost`、`mqport`、`mqtopic`、`mqint`、`mqha`。`kConfigVersion` 不变，缺失的键按默认值补齐，老设备升级后 MQTT 默认关闭。
@@ -87,7 +87,7 @@
 3. 当 `mqtt.enabled` 为 false 时，设备不应建立 MQTT 连接。
 4. 如果 MQTT 服务器不可达，设备应在后台重连，且 UI 刷新、传感器采集、天气更新不受影响。
 5. 当用户在 Web 配置页修改 MQTT 参数并保存后，设备应按新参数重新连接，无需重启。
-6. 当 `mqtt.enabled` 为 true 而主机、端口或主题为空或格式不符，或推送间隔超出 3～3600 时，页面应在对应字段提示；绕过页面直接提交时 `POST /api/config` 返回 400 和对应字段的中 / 英文提示。
+6. 当 `mqtt.enabled` 为 true 而主机、端口或主题为空或格式不符，或推送间隔超出 10～3600 时，页面应在对应字段提示；绕过页面直接提交时 `POST /api/config` 返回 400 和对应字段的中 / 英文提示。
 7. 当 `mqtt.haDiscovery` 为 true 且 MQTT 连接建立时，设备应发布第 4 节的 8 条发现消息和 `online` 可用性消息，HA 中应自动出现该设备及其传感器。
 8. 当 `mqtt.haDiscovery` 为 false 且 MQTT 连接建立时，设备应清除这 8 条发现消息。
 9. 当设备断电或掉线超过约 45 秒（keepalive 30 秒 × 1.5）时，HA 中该设备应显示为不可用。

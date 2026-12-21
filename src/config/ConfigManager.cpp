@@ -48,7 +48,7 @@ const ErrText kErrors[] = {
     {"请填写有效的服务器地址", "Enter a valid server address"},
     {"端口范围为 1～65535", "Port must be 1-65535"},
     {"主题为 1～127 字节，不能包含 + 或 #", "Topic must be 1-127 bytes without + or #"},
-    {"推送间隔范围为 3～3600 秒", "Interval must be 3-3600 seconds"},
+    {"推送间隔范围为 10～3600 秒", "Interval must be 10-3600 seconds"},
 };
 
 size_t utf8Chars(const char *s) {
@@ -166,7 +166,7 @@ void ConfigManager::load() {
     if (!validTopic(c.mqttTopic)) c.mqttTopic[0] = '\0';
     fillDefaultTopic(c);
     const uint16_t mint = p.getUShort("mqint", 60);
-    c.mqttInterval = (mint >= 3 && mint <= 3600) ? mint : 60;
+    c.mqttInterval = (mint >= 10 && mint <= 3600) ? mint : 60;
     c.haDiscovery = p.getBool("mqha", true);
 
     const uint8_t lang = p.getUChar("lang", 0);
@@ -438,7 +438,7 @@ bool ConfigManager::fromJson(JsonVariantConst in, const AppConfig &base, AppConf
         if (topic[0] ? !validTopic(topic) : en) fail("mqtt.topic", Err::MqttTopic);
         else if (topic[0]) copyStr(out.mqttTopic, topic);
         const long mint = mqtt["interval"] | -1L;
-        if (mint < 3 || mint > 3600) fail("mqtt.interval", Err::MqttInterval);
+        if (mint < 10 || mint > 3600) fail("mqtt.interval", Err::MqttInterval);
         else out.mqttInterval = static_cast<uint16_t>(mint);
         out.haDiscovery = mqtt["haDiscovery"] | true;
     }

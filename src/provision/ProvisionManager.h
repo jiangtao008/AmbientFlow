@@ -36,7 +36,8 @@ private:
     // HTTP 处理
     void handleRoot();
     void handleGetConfig();
-    void handlePostConfig();
+    void handlePostConfig();  // 保存除 Wi-Fi 外的配置，立即生效，不重连
+    void handlePostWifi();    // 保存 Wi-Fi 并连接（saving -> connecting -> connected / failed）
     void handleStatus();
     void handleScan();
     void handleInfo();
@@ -47,6 +48,7 @@ private:
     void handleArtUpload();   // 艺术展示图片：接收到 PSRAM 暂存区
     void handleArtDone();     // 校验大小后写入 Flash
     void handleArtClear();
+    void handleArtGet();      // 读取已设置的图片（RGB565 原始像素），供配置页预览
     void handleNotFound();
     void sendJson(int code, const String &body);
     void touch() { m_lastActivity = millis(); }

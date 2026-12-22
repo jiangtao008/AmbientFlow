@@ -80,7 +80,10 @@ public:
     void toJson(const AppConfig &cfg, JsonDocument &doc);
     // 解析 POST /api/config。base 为当前配置（未提交的密码 / API Key 保持不变）。
     // 校验失败时 errors 中按字段路径写入提示（按 lang 选择中英文），返回 false。
+    // 不含 wifi 节时 Wi-Fi 保持 base 中的值。
     bool fromJson(JsonVariantConst in, const AppConfig &base, AppConfig &out, JsonObject errors);
+    // 只解析 Wi-Fi 节（ssid / password），供 POST /api/wifi 与 fromJson 共用；zh 选择提示语言。
+    bool wifiFromJson(JsonVariantConst wifi, bool zh, const AppConfig &base, AppConfig &out, JsonObject errors);
 
     static const char *themeKey(ThemeId t);
     static const char *pageKey(PageId p);

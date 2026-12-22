@@ -25,7 +25,8 @@ namespace af {
 namespace {
 WebServer g_server(80);
 DNSServer g_dns;
-AppConfig g_pendingCfg;
+char g_pendingSsid[33] = "";       // POST /api/wifi 已校验、待写入的 Wi-Fi
+char g_pendingPass[65] = "";
 const IPAddress kApIp(192, 168, 4, 1);
 const IPAddress kApMask(255, 255, 255, 0);
 
@@ -169,15 +170,19 @@ void ProvisionManager::loopActive() {
     // 提交后：保存 -> 连接
     if (m_state == ProvState::Saving && m_pendingApply && now - m_stateAt >= kSaveShowMs) {
         m_pendingApply = false;
-        ConfigManager::instance().apply(g_pendingCfg);
-        strlcpy(m_connSsid, g_pendingCfg.ssid, sizeof(m_connSsid));
+        // 以当前配置为基准只替换 Wi-Fi，期间通过 /api/config 保存的其他配置不会被覆盖
+        AppConfig cfg = ConfigManager::instance().get();
+        strlcpy(cfg.ssid, g_pendingSsid, sizeof(cfg.ssid));
+        strlcpy(cfg.password, g_pendingPass, sizeof(cfg.password));
+        ConfigManager::instance().apply(cfg);
+        strlcpy(m_connSsid, cfg.ssid, sizeof(m_connSsid));
         m_connIp[0] = '\0';
         m_authFails = 0;
         g_discCount = 0;
         g_discReason = 0;
         m_discSeen = 0;
         WiFi.disconnect(false, false);
-        WiFi.begin(g_pendingCfg.ssid, g_pendingCfg.password[0] ? g_pendingCfg.password : nullptr);
+        WiFi.begin(cfg.ssid, cfg.password[0] ? cfg.password : nullptr);
         setState(ProvState::Connecting);
     } else if (m_state == ProvState::Connecting) {
         touch();
@@ -243,6 +248,7 @@ void ProvisionManager::setupRoutes() {
     g_server.on("/index.html", HTTP_GET, [this] { handleRoot(); });
     g_server.on("/api/config", HTTP_GET, [this] { handleGetConfig(); });
     g_server.on("/api/config", HTTP_POST, [this] { handlePostConfig(); });
+    g_server.on("/api/wifi", HTTP_POST, [this] { handlePostWifi(); });
     g_server.on("/api/status", HTTP_GET, [this] { handleStatus(); });
     g_server.on("/api/scan", HTTP_GET, [this] { handleScan(); });
     g_server.on("/api/info", HTTP_GET, [this] { handleInfo(); });
@@ -251,6 +257,7 @@ void ProvisionManager::setupRoutes() {
     g_server.on("/api/ota", HTTP_POST, [this] { handleOtaDone(); }, [this] { handleOtaUpload(); });
     g_server.on("/api/art", HTTP_POST, [this] { handleArtDone(); }, [this] { handleArtUpload(); });
     g_server.on("/api/art/clear", HTTP_POST, [this] { handleArtClear(); });
+    g_server.on("/api/art", HTTP_GET, [this] { handleArtGet(); });
     g_server.onNotFound([this] { handleNotFound(); });
 }
 
@@ -303,7 +310,36 @@ void ProvisionManager::handlePostConfig() {
         sendJson(400, body);
         return;
     }
-    g_pendingCfg = out;
+    // 只保存配置并立即生效：Wi-Fi 保持不变、不重连，设备继续停留在配置模式
+    ConfigManager::instance().apply(out);
+    sendJson(200, "{\"ok\":true}");
+}
+
+void ProvisionManager::handlePostWifi() {
+    touch();
+    JsonDocument in;
+    if (deserializeJson(in, g_server.arg("plain")) != DeserializationError::Ok) {
+        sendJson(400, "{\"ok\":false,\"errors\":{}}");
+        return;
+    }
+    if (m_state == ProvState::Saving || m_state == ProvState::Connecting) {
+        sendJson(409, "{\"ok\":false,\"errors\":{}}");   // 上一次连接尚未结束
+        return;
+    }
+    const AppConfig base = ConfigManager::instance().get();
+    const char *lang = in["lang"] | (base.lang == Lang::Zh ? "zh" : "en");
+    JsonDocument res;
+    JsonObject errors = res["errors"].to<JsonObject>();
+    AppConfig out = base;
+    if (!ConfigManager::instance().wifiFromJson(in["wifi"], strcmp(lang, "en") != 0, base, out, errors)) {
+        res["ok"] = false;
+        String body;
+        serializeJson(res, body);
+        sendJson(400, body);
+        return;
+    }
+    strlcpy(g_pendingSsid, out.ssid, sizeof(g_pendingSsid));
+    strlcpy(g_pendingPass, out.password, sizeof(g_pendingPass));
     m_pendingApply = true;
     setState(ProvState::Saving);
     sendJson(200, "{\"ok\":true}");
@@ -532,6 +568,19 @@ void ProvisionManager::handleArtClear() {
     }
     ArtStore::instance().clear(side);
     sendJson(200, "{\"ok\":true}");
+}
+
+void ProvisionManager::handleArtGet() {
+    touch();
+    const int side = artSide(g_server.arg("side"));
+    const ArtStore &art = ArtStore::instance();
+    if (side < 0 || !art.has(side)) {
+        sendJson(404, "{\"ok\":false}");
+        return;
+    }
+    // 像素缓冲只在本任务（save / clear）中修改，渲染任务只读，这里直接发送无需加锁
+    g_server.sendHeader("Cache-Control", "no-store");
+    g_server.send_P(200, "application/octet-stream", reinterpret_cast<const char *>(art.pixels(side)), ArtStore::kPixelBytes);
 }
 
 }  // namespace af

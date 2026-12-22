@@ -295,6 +295,7 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border: 0; bord
       <div class="err"></div>
     </div>
     <div class="hint" data-i18n="only24" style="margin-top:10px"></div>
+    <button type="button" class="btn primary" id="connectBtn" data-i18n="connect" style="width:100%;margin-top:14px"></button>
   </section>
 
   <!-- 显示 -->
@@ -598,13 +599,14 @@ const I18N = {
     iHeap: '剩余内存', iPsram: '剩余 PSRAM', iSensor: '温湿度传感器', iRadar: '雷达',
     ok: '正常', bad: '异常', notConn: '未连接', uptime: '{d} 天 {h} 小时 {m} 分',
     reboot: '重启设备', reset: '恢复出厂设置', resetHint: '恢复出厂设置会清空全部配置，设备重启后重新进入首次配置。',
-    save: '保存并连接', saveHint: '保存后设备将连接所选 Wi-Fi 并应用全部配置',
+    save: '保存配置', saveHint: '保存除 Wi-Fi 外的全部配置，立即生效，不影响 Wi-Fi 连接', saved: '配置已保存',
+    connect: '连接',
     cancel: '取消', confirm: '确定',
     cfRebootT: '重启设备', cfRebootM: '设备将立即重启，当前未保存的修改会丢失。',
     cfResetT: '恢复出厂设置', cfResetM: '所有配置（包括 Wi-Fi）将被清空，此操作无法撤销。',
     rebooting: '设备正在重启…', resetting: '已恢复出厂设置，设备正在重启…',
-    stSaving: '保存配置', stConnecting: '连接 Wi-Fi', stDone: '完成',
-    pgTitle: '正在应用配置', pgMsg: '请保持手机连接在设备热点上。',
+    stSaving: '保存 Wi-Fi', stConnecting: '连接 Wi-Fi', stDone: '完成',
+    pgTitle: '正在连接 Wi-Fi', pgMsg: '请保持手机连接在设备热点上。',
     okTitle: '配置成功', okMsg: '设备已连接「{ssid}」，IP 地址 {ip}。设备将在 3 秒后退出配置模式，手机会自动断开设备热点。',
     failTitle: '连接失败', failAuth: '密码错误，请检查后重试。', failNotFound: '未找到该网络，请确认设备附近有此 2.4GHz 网络。',
     failTimeout: '连接超时，请重试。', failUnknown: '连接失败，请重试。',
@@ -662,13 +664,14 @@ const I18N = {
     iHeap: 'Free RAM', iPsram: 'Free PSRAM', iSensor: 'Temp / humidity sensor', iRadar: 'Radar',
     ok: 'OK', bad: 'Error', notConn: 'Not connected', uptime: '{d}d {h}h {m}m',
     reboot: 'Restart', reset: 'Factory reset', resetHint: 'Factory reset clears all settings. The device restarts into first-time setup.',
-    save: 'Save & Connect', saveHint: 'The device will join the selected Wi-Fi and apply all settings',
+    save: 'Save settings', saveHint: 'Saves everything except Wi-Fi. Takes effect now without reconnecting Wi-Fi', saved: 'Settings saved',
+    connect: 'Connect',
     cancel: 'Cancel', confirm: 'Confirm',
     cfRebootT: 'Restart device', cfRebootM: 'The device restarts now. Unsaved changes will be lost.',
     cfResetT: 'Factory reset', cfResetM: 'All settings, including Wi-Fi, will be erased. This cannot be undone.',
     rebooting: 'Restarting…', resetting: 'Settings erased. Restarting…',
-    stSaving: 'Save settings', stConnecting: 'Connect to Wi-Fi', stDone: 'Done',
-    pgTitle: 'Applying settings', pgMsg: 'Keep your phone connected to the device hotspot.',
+    stSaving: 'Save Wi-Fi', stConnecting: 'Connect to Wi-Fi', stDone: 'Done',
+    pgTitle: 'Connecting to Wi-Fi', pgMsg: 'Keep your phone connected to the device hotspot.',
     okTitle: 'All set', okMsg: 'Connected to "{ssid}" with IP {ip}. The device leaves setup mode in 3 seconds and your phone will disconnect from its hotspot.',
     failTitle: 'Connection failed', failAuth: 'Wrong password. Please check and try again.', failNotFound: 'Network not found. Make sure this 2.4 GHz network is in range.',
     failTimeout: 'Connection timed out. Please try again.', failUnknown: 'Connection failed. Please try again.',
@@ -781,6 +784,7 @@ async function request(path, body) {
 const realApi = {
   getConfig: () => request('/api/config'),
   saveConfig: cfg => request('/api/config', cfg),
+  saveWifi: body => request('/api/wifi', body),
   scan: () => request('/api/scan'),
   status: () => request('/api/status'),
   info: () => request('/api/info'),
@@ -829,14 +833,20 @@ const mockApi = (() => {
     async getConfig() { await wait(250); return Object.assign(clone(cfg), { art: clone(art) }); },
     async saveConfig(body) {
       await wait(300);
-      const next = clone(body); const pw = next.wifi.password; delete next.wifi.password;
+      const next = Object.assign(clone(body), { wifi: clone(cfg.wifi) });
       const key = next.weather.apiKey; delete next.weather.apiKey;
-      next.wifi.hasPassword = pw === undefined ? cfg.wifi.hasPassword && next.wifi.ssid === cfg.wifi.ssid : pw.length > 0;
       next.weather.hasApiKey = Object.assign({}, cfg.weather.hasApiKey);
       Object.keys(key || {}).forEach(k => { next.weather.hasApiKey[k] = key[k].length > 0; });
-      const net = NETS.find(n => n.ssid === next.wifi.ssid);
-      const fail = pw === 'wrongpass' ? 'auth' : !net && next.wifi.ssid !== cfg.wifi.ssid ? 'not_found' : null;
-      job = { t0: Date.now(), fail, ssid: next.wifi.ssid, next };
+      cfg = next; store(cfg);
+      return { ok: true };
+    },
+    async saveWifi(body) {
+      await wait(300);
+      const w = body.wifi, pw = w.password;
+      const hasPassword = pw === undefined ? cfg.wifi.hasPassword && w.ssid === cfg.wifi.ssid : pw.length > 0;
+      const net = NETS.find(n => n.ssid === w.ssid);
+      const fail = pw === 'wrongpass' ? 'auth' : !net && w.ssid !== cfg.wifi.ssid ? 'not_found' : null;
+      job = { t0: Date.now(), fail, ssid: w.ssid, wifi: { ssid: w.ssid, hasPassword } };
       return { ok: true };
     },
     async status() {
@@ -846,7 +856,7 @@ const mockApi = (() => {
       if (e < 900) return { state: 'saving' };
       if (e < 3200) return { state: 'connecting', ssid: job.ssid };
       if (job.fail) return { state: 'failed', reason: job.fail };
-      if (cfg !== job.next) { cfg = job.next; store(cfg); }
+      if (!job.done) { job.done = true; cfg.wifi = job.wifi; store(cfg); }
       return { state: 'connected', ssid: job.ssid, ip: '192.168.1.23' };
     },
     async scan() {
@@ -1091,7 +1101,8 @@ function fillForm(c) {
   setLang(c.display.lang);
 }
 const byteLen = s => new TextEncoder().encode(s).length;
-function collect() {
+// Wi-Fi 单独提交（POST /api/wifi），与其他配置互不影响
+function collectWifi() {
   const errors = {};
   const ssid = S.manual ? $('ssid').value.trim() : S.ssid;
   if (!ssid && S.manual) errors['f-ssid'] = t('eRequired');
@@ -1104,7 +1115,10 @@ function collect() {
     else if (!savedSame) { if (!S.manual && S.secure) errors['f-password'] = t('ePwReq'); else wifi.password = ''; }
   } else wifi.password = '';
   if (!ssid && !S.manual) errors['f-password'] = t('eNoNet');
-
+  return { wifi, errors };
+}
+function collect() {
+  const errors = {};
   const ntp = $('ntp').value.trim();
   if (!/^[A-Za-z0-9]([A-Za-z0-9.-]{0,61}[A-Za-z0-9])?$/.test(ntp)) errors['f-ntp'] = t('eNtp');
   const latS = $('lat').value.trim(), lonS = $('lon').value.trim();
@@ -1138,7 +1152,6 @@ function collect() {
   if (!(mqInt >= 10 && mqInt <= 3600)) errors['f-mqttInterval'] = t('eMqttInt');
   const cfg = {
     version: 1,
-    wifi,
     time: { tzId: tz[0], tz: tz[1], ntp, hour24: seg.hour24 === '1' },
     weather: { source: src.id, loc: seg.loc, city, lat, lon, qweatherHost: qwHost, interval: +seg.interval },
     mqtt: { enabled: mqEn, host: mqHost, port: mqPort, topic: mqTopic, interval: mqInt, haDiscovery: seg.haDiscovery === '1' },
@@ -1175,23 +1188,43 @@ function progressButtons(list) {
   list.forEach(([label, cls, fn]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + cls; b.textContent = label; b.onclick = fn; $('pgBtns').appendChild(b); });
 }
 const closeProgress = () => $('progress').classList.remove('show');
+// 把设备返回的字段路径错误映射到页面表单项
+const ERR_MAP = { 'wifi.ssid': 'f-ssid', 'wifi.password': 'f-password', 'time.ntp': 'f-ntp', 'weather.loc': 'f-loc', 'weather.city': 'f-city', 'weather.lat': 'f-latlon', 'weather.lon': 'f-latlon', 'weather.qweatherHost': 'f-qwHost', 'weather.apiKey': 'f-apiKey', 'device.name': 'f-name',
+  'mqtt.host': 'f-mqttHost', 'mqtt.port': 'f-mqttPort', 'mqtt.topic': 'f-mqttTopic', 'mqtt.interval': 'f-mqttInterval' };
+function showServerErrors(r, fallbackId) {
+  const errs = {}; Object.keys(r.errors || {}).forEach(k => { if (ERR_MAP[k]) errs[ERR_MAP[k]] = r.errors[k]; });
+  showErrors(Object.keys(errs).length ? errs : { [fallbackId]: t('eForm') });
+}
+// 保存配置：不含 Wi-Fi，设备立即生效且不重连
 async function save() {
   const { cfg, errors } = collect();
   if (!showErrors(errors)) return;
   $('saveBtn').disabled = true;
+  try {
+    const r = await api.saveConfig(cfg);
+    if (r && r.ok === false) { showServerErrors(r, 'f-name'); return; }
+    S.cfg = Object.assign(clone(cfg), { wifi: S.cfg.wifi, weather: Object.assign(clone(cfg.weather), { hasApiKey: Object.assign({}, S.cfg.weather.hasApiKey) }) });
+    Object.keys(cfg.weather.apiKey || {}).forEach(k => { S.cfg.weather.hasApiKey[k] = true; });
+    delete S.cfg.weather.apiKey;
+    notifyParent({ type: 'config', config: S.cfg });
+    toast(t('saved')); loadInfo();
+  } catch (_) {
+    toast(t('eNet'));
+  } finally { $('saveBtn').disabled = false; }
+}
+// 连接 Wi-Fi：保存 Wi-Fi 后设备开始连接，成功后退出配置模式
+async function connect() {
+  const { wifi, errors } = collectWifi();
+  ['f-ssid', 'f-password'].forEach(id => setErr(id, errors[id]));
+  const first = Object.keys(errors)[0];
+  if (first) { $(first).scrollIntoView({ behavior: 'smooth', block: 'center' }); toast(errors[first]); return; }
+  $('connectBtn').disabled = true;
   $('pgTitle').textContent = t('pgTitle'); $('pgMsg').textContent = t('pgMsg');
   progressButtons([]); setSteps('saving'); $('progress').classList.add('show');
   notifyParent({ type: 'status', state: 'saving' });
   try {
-    const r = await api.saveConfig(cfg);
-    if (r && r.ok === false) {
-      closeProgress();
-      const map = { 'wifi.ssid': 'f-ssid', 'wifi.password': 'f-password', 'time.ntp': 'f-ntp', 'weather.loc': 'f-loc', 'weather.city': 'f-city', 'weather.lat': 'f-latlon', 'weather.lon': 'f-latlon', 'weather.qweatherHost': 'f-qwHost', 'weather.apiKey': 'f-apiKey', 'device.name': 'f-name',
-        'mqtt.host': 'f-mqttHost', 'mqtt.port': 'f-mqttPort', 'mqtt.topic': 'f-mqttTopic', 'mqtt.interval': 'f-mqttInterval' };
-      const errs = {}; Object.keys(r.errors || {}).forEach(k => { if (map[k]) errs[map[k]] = r.errors[k]; });
-      showErrors(Object.keys(errs).length ? errs : { 'f-name': t('eForm') });
-      return;
-    }
+    const r = await api.saveWifi({ lang, wifi });
+    if (r && r.ok === false) { closeProgress(); showServerErrors(r, 'f-password'); return; }
     const t0 = Date.now(); let last = '';
     for (;;) {
       await new Promise(res => setTimeout(res, 700));
@@ -1200,16 +1233,16 @@ async function save() {
       if (Date.now() - t0 > 30000 && s.state !== 'connected' && s.state !== 'failed') s = { state: 'failed', reason: 'timeout' };
       if (s.state !== last) {
         last = s.state;
-        notifyParent({ type: 'status', state: s.state, reason: s.reason, config: s.state === 'connected' ? cfg : undefined });
+        notifyParent({ type: 'status', state: s.state, reason: s.reason, config: s.state === 'connected' ? Object.assign(clone(S.cfg), { wifi: { ssid: wifi.ssid } }) : undefined });
       }
       if (s.state === 'saving' || s.state === 'connecting' || s.state === 'idle') { setSteps(s.state === 'idle' ? 'saving' : s.state); continue; }
       if (s.state === 'connected') {
         setSteps('connected');
         $('pgTitle').textContent = t('okTitle');
-        $('pgMsg').textContent = t('okMsg', { ssid: s.ssid || cfg.wifi.ssid, ip: s.ip || '—' });
+        $('pgMsg').textContent = t('okMsg', { ssid: s.ssid || wifi.ssid, ip: s.ip || '—' });
         progressButtons([[t('done'), 'primary', closeProgress]]);
-        S.cfg = Object.assign(clone(cfg), { wifi: { ssid: cfg.wifi.ssid, hasPassword: S.cfg.wifi.hasPassword || !!cfg.wifi.password } });
-        $('hdrName').textContent = cfg.device.name; $('password').value = ''; S.pwTouched = false;
+        S.cfg.wifi = { ssid: wifi.ssid, hasPassword: wifi.password === undefined ? S.cfg.wifi.hasPassword : !!wifi.password };
+        $('password').value = ''; S.pwTouched = false;
         updatePwHint(); renderNets(); loadInfo();
       } else {
         setSteps('connecting', true);
@@ -1221,7 +1254,7 @@ async function save() {
     }
   } catch (_) {
     closeProgress(); toast(t('eNet'));
-  } finally { $('saveBtn').disabled = false; }
+  } finally { $('connectBtn').disabled = false; }
 }
 
 /* ----- 二次确认 ----- */
@@ -1240,7 +1273,7 @@ const OTA_MAX = 0x700000;                          // 与 partitions.csv 中 app
 const OTA_ERR = { invalid_image: 'eOtaImage', too_large: 'eOtaSize', no_file: 'eOtaType', aborted: 'eOtaAbort' };
 let otaFile = null, otaBusy = false;
 function otaState(msg, cls) { const el = $('otaState'); el.hidden = !msg; el.textContent = msg || ''; el.className = 'hint' + (cls ? ' ' + cls : ''); }
-function otaLock(on) { otaBusy = on; ['otaPick', 'otaBtn', 'saveBtn', 'rebootBtn', 'resetBtn'].forEach(id => { $(id).disabled = on; }); if (!on) $('otaBtn').disabled = !otaFile; }
+function otaLock(on) { otaBusy = on; ['otaPick', 'otaBtn', 'saveBtn', 'connectBtn', 'rebootBtn', 'resetBtn'].forEach(id => { $(id).disabled = on; }); if (!on) $('otaBtn').disabled = !otaFile; }
 async function pickOta(file) {
   otaFile = null; $('otaBtn').disabled = true; $('otaBar').hidden = true; otaState('');
   $('otaName').hidden = !file;
@@ -1452,6 +1485,7 @@ $('city').addEventListener('input', () => setErr('f-city', ''));
 $('devName').addEventListener('input', () => { setErr('f-name', ''); $('hdrName').textContent = $('devName').value.trim() || 'AmbientFlow'; });
 $('eyeBtn').onclick = () => { const p = $('password'); p.type = p.type === 'password' ? 'text' : 'password'; };
 $('saveBtn').onclick = save;
+$('connectBtn').onclick = connect;
 $('otaPick').onclick = () => { $('otaFile').value = ''; $('otaFile').click(); };
 $('otaFile').addEventListener('change', e => pickOta(e.target.files[0]));
 $('otaBtn').onclick = startOta;

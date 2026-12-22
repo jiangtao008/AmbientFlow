@@ -1218,6 +1218,7 @@ addEventListener('message', e => {
   const m = e.data; if (!m || m.source !== 'ambientflow-web') return;
   if (m.type === 'hello') { if (S.page === 'CFG' && S.cfgStatus === 0) S.cfgStatus = 1; return; }
   if (m.type === 'reset') { toggleConfigTo(true); return; }
+  if (m.type === 'config') { applyWebConfig(m.config); return; }   // 保存配置（不含 Wi-Fi），立即生效
   if (m.type === 'reboot') { S.sys = 'WAKEUP'; S.wakeT0 = performance.now(); if (S.page === 'CFG') exitConfig(); return; }
   if (m.type !== 'status') return;
   if (S.page !== 'CFG') toggleConfigTo(true);

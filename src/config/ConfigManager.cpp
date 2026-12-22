@@ -365,6 +365,35 @@ void ConfigManager::toJson(const AppConfig &c, JsonDocument &doc) {
     doc["device"]["name"] = c.deviceName;
 }
 
+bool ConfigManager::wifiFromJson(JsonVariantConst wifi, bool zh, const AppConfig &base, AppConfig &out, JsonObject errors) {
+    auto fail = [&](const char *field, Err e) {
+        const ErrText &t = kErrors[static_cast<int>(e)];
+        errors[field] = zh ? t.zh : t.en;
+    };
+    bool ok = true;
+    const char *ssid = wifi["ssid"] | "";
+    const size_t ssidLen = strlen(ssid);
+    if (ssidLen < 1 || ssidLen > 32) {
+        fail("wifi.ssid", Err::Ssid);
+        ok = false;
+    } else {
+        copyStr(out.ssid, ssid);
+    }
+    if (!wifi["password"].isNull()) {  // 不传表示保持不变
+        const char *pw = wifi["password"] | "";
+        const size_t n = strlen(pw);
+        if (n != 0 && (n < 8 || n > 64)) {
+            fail("wifi.password", Err::Password);
+            ok = false;
+        } else {
+            copyStr(out.password, pw);
+        }
+    } else if (ssidLen && strcmp(ssid, base.ssid) != 0) {
+        out.password[0] = '\0';  // 换了网络且未提供密码：视为开放网络
+    }
+    return ok;
+}
+
 bool ConfigManager::fromJson(JsonVariantConst in, const AppConfig &base, AppConfig &out, JsonObject errors) {
     out = base;
 
@@ -376,20 +405,8 @@ bool ConfigManager::fromJson(JsonVariantConst in, const AppConfig &base, AppConf
         errors[field] = zh ? t.zh : t.en;
     };
 
-    // ---- Wi-Fi ----
-    JsonVariantConst wifi = in["wifi"];
-    const char *ssid = wifi["ssid"] | "";
-    const size_t ssidLen = strlen(ssid);
-    if (ssidLen < 1 || ssidLen > 32) fail("wifi.ssid", Err::Ssid);
-    else copyStr(out.ssid, ssid);
-    if (!wifi["password"].isNull()) {  // 不传表示保持不变
-        const char *pw = wifi["password"] | "";
-        const size_t n = strlen(pw);
-        if (n != 0 && (n < 8 || n > 64)) fail("wifi.password", Err::Password);
-        else copyStr(out.password, pw);
-    } else if (ssidLen && strcmp(ssid, base.ssid) != 0) {
-        out.password[0] = '\0';  // 换了网络且未提供密码：视为开放网络
-    }
+    // ---- Wi-Fi：不传 wifi 节表示保持不变（Wi-Fi 由 POST /api/wifi 单独配置） ----
+    if (!in["wifi"].isNull()) wifiFromJson(in["wifi"], zh, base, out, errors);
 
     // ---- 时间 ----
     JsonVariantConst time = in["time"];

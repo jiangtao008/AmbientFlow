@@ -243,6 +243,7 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border: 0; bord
 }
 .crop canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .zoom { margin: 14px 0 4px; }
+.artthumb { display: block; width: 100%; aspect-ratio: 428 / 142; margin-top: 8px; border-radius: 10px; outline: 1px solid var(--line2); background: #000; }
 #artPrev { display: block; width: 100%; aspect-ratio: 428 / 142; border-radius: 10px; outline: 1px solid var(--line2); }
 .sheet .hint + .btns, .sheet .zoom + .hint { margin-top: 12px; }
 .sheet #artMsg { min-height: 18px; margin-bottom: 14px; }
@@ -332,11 +333,13 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border: 0; bord
       <button type="button" class="btn" id="artPick-left" data-i18n="artPick"></button>
       <button type="button" class="btn danger" id="artClear-left" data-i18n="artClear"></button>
     </div>
+    <canvas class="artthumb" id="artThumb-left" width="428" height="142" hidden></canvas>
     <div class="artrow">
       <div class="lbl"><span data-i18n="artRight"></span><span class="st" id="artSt-right"></span></div>
       <button type="button" class="btn" id="artPick-right" data-i18n="artPick"></button>
       <button type="button" class="btn danger" id="artClear-right" data-i18n="artClear"></button>
     </div>
+    <canvas class="artthumb" id="artThumb-right" width="428" height="142" hidden></canvas>
     <div class="hint" id="artHint"></div>
   </section>
 
@@ -811,6 +814,13 @@ const realApi = {
     xhr.send(fd);
   }),
   artClear: side => request('/api/art/clear?side=' + side, {}),
+  // 读取已设置的图片：428×142 RGB565 小端原始像素；未设置返回 404
+  artGet: async side => {
+    const res = await fetch('/api/art?side=' + side, { cache: 'no-store' });
+    if (!res.ok) return null;
+    const buf = await res.arrayBuffer();
+    return buf.byteLength === 428 * 142 * 2 ? buf : null;
+  },
 };
 
 // 演示模式：模拟设备接口，配置保存在 localStorage
@@ -822,6 +832,7 @@ const mockApi = (() => {
   let cfg = load(), job = null, scanT = 0;
   const ART_KEY = 'ambientflow.mock.art';
   let art = (() => { try { return Object.assign({ left: false, right: false }, JSON.parse(localStorage.getItem(ART_KEY) || 'null') || {}, { supported: true }); } catch (_) { return { supported: true, left: false, right: false }; } })();
+  const artPx = {};
   const storeArt = () => { try { localStorage.setItem(ART_KEY, JSON.stringify(art)); } catch (_) {} };
   const NETS = [
     { ssid: 'HomeNet', rssi: -46, secure: true }, { ssid: 'Xiaomi_1F3A', rssi: -58, secure: true },
@@ -880,9 +891,10 @@ const mockApi = (() => {
     async reset() { await wait(400); cfg = clone(DEFAULTS); store(cfg); art.left = art.right = false; storeArt(); return { ok: true }; },
     async artUpload(side, bytes, onProgress) {
       for (let i = 1; i <= 10; i++) { await wait(80); onProgress(i / 10); }
-      await wait(500); art[side] = true; storeArt(); return { ok: true };
+      await wait(500); art[side] = true; artPx[side] = bytes.slice(0); storeArt(); return { ok: true };
     },
-    async artClear(side) { await wait(200); art[side] = false; storeArt(); return { ok: true }; },
+    async artClear(side) { await wait(200); art[side] = false; delete artPx[side]; storeArt(); return { ok: true }; },
+    async artGet(side) { await wait(150); return artPx[side] || null; },   // 像素只保存在内存，刷新页面后不再有预览
     async ota(file, onProgress) {
       for (let i = 1; i <= 20; i++) { await wait(120); onProgress(i / 20); }
       await wait(800); return { ok: true };
@@ -1322,6 +1334,25 @@ function renderArt() {
   $('artHint').textContent = t(a.supported ? 'artHint' : 'artNoPart');
   $('artHint').className = 'hint' + (a.supported ? '' : ' bad');
 }
+// RGB565 小端原始像素 -> 缩略图；buf 为空时隐藏
+function drawThumb(side, buf) {
+  const cv = $('artThumb-' + side);
+  cv.hidden = !buf; if (!buf) return;
+  const g = cv.getContext('2d'), id = g.createImageData(ART_W, ART_H), px = id.data, dv = new DataView(buf);
+  for (let i = 0; i < ART_W * ART_H; i++) {
+    const v = dv.getUint16(i * 2, true), r = v >> 11, gg = (v >> 5) & 63, b = v & 31;
+    px[i * 4] = r * 255 / 31; px[i * 4 + 1] = gg * 255 / 63; px[i * 4 + 2] = b * 255 / 31; px[i * 4 + 3] = 255;
+  }
+  g.putImageData(id, 0, 0);
+}
+async function loadThumbs() {
+  const a = S.cfg.art || {};
+  for (const side of ['left', 'right']) {
+    let buf = null;
+    if (a.supported && a[side]) { try { buf = await api.artGet(side); } catch (_) {} }
+    drawThumb(side, buf);
+  }
+}
 function artMsg(msg, cls) { $('artMsg').textContent = msg || ''; $('artMsg').className = 'hint' + (cls ? ' ' + cls : ''); }
 async function loadImage(file) {
   if (window.createImageBitmap) {
@@ -1438,6 +1469,7 @@ async function uploadArt() {
     });
     if (r && r.ok) {
       S.cfg.art = Object.assign({}, S.cfg.art, { [ART.side]: true });
+      drawThumb(ART.side, ART.data);
       artLock(false); closeArt(); toast(t('artDone'));
       return;
     }
@@ -1450,7 +1482,7 @@ async function clearArt(side) {
   ART.busy = true; renderArt();
   try {
     const r = await api.artClear(side);
-    if (r && r.ok) { S.cfg.art = Object.assign({}, S.cfg.art, { [side]: false }); toast(t('artCleared')); }
+    if (r && r.ok) { S.cfg.art = Object.assign({}, S.cfg.art, { [side]: false }); drawThumb(side, null); toast(t('artCleared')); }
     else toast(t('eArtUpload'));
   } catch (_) { toast(t('eNet')); }
   ART.busy = false; renderArt();
@@ -1538,7 +1570,7 @@ $('resetBtn').onclick = async () => {
   if (!await confirmBox(t('cfResetT'), t('cfResetM'), true)) return;
   try {
     await api.reset(); toast(t('resetting')); notifyParent({ type: 'reset' });
-    if (MOCK) { fillForm(await api.getConfig()); loadInfo(); scan(); }
+    if (MOCK) { fillForm(await api.getConfig()); loadInfo(); scan(); loadThumbs(); }
   } catch (_) { toast(t('eNet')); }
 };
 // 嵌入预览页时，接收设备预览发来的语言同步
@@ -1555,7 +1587,7 @@ addEventListener('message', e => {
   try { fillForm(Object.assign(clone(DEFAULTS), await api.getConfig())); }
   catch (_) { fillForm(clone(DEFAULTS)); toast(t('eNet')); }
   notifyParent({ type: 'hello' });
-  scan(); loadInfo();
+  scan(); loadInfo(); loadThumbs();
 })();
 })();
 </script>

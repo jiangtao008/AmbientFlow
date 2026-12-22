@@ -84,7 +84,8 @@ bool getJson(const char *tag, const String &url, JsonDocument &filter, JsonDocum
     if (headerName) http.addHeader(headerName, headerValue);
     const int code = http.GET();
     if (code != HTTP_CODE_OK) {
-        log_w("[%s] http %d", tag, code);
+        log_w("[%s] http %d, internal free %u largest %u", tag, code, heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+              heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
         http.end();
         return false;
     }
@@ -92,7 +93,7 @@ bool getJson(const char *tag, const String &url, JsonDocument &filter, JsonDocum
     Buf body = allocBuf(kMaxBody);
     if (!body) {
         http.end();
-        return false;
+        return false; 
     }
     const int total = http.getSize();
     WiFiClient *st = http.getStreamPtr();
